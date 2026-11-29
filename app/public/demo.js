@@ -300,7 +300,7 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      if (digitos(telefone).length < 10) throw erro(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
       const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone));
       if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       const id = novoId("cliente", "id_cliente");
@@ -315,7 +315,7 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      if (digitos(telefone).length < 10) throw erro(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
       const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone) && c.id_cliente !== id);
       if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       Object.assign(alvo, { nome, telefone, instagram });
