@@ -7,6 +7,12 @@ USE pegue_e_monte;
 
 SET NAMES utf8mb4;  -- garante acentos corretos ao rodar o script
 
+-- O MySQL Workbench vem com "Safe Updates" ligado, que bloqueia UPDATE/DELETE
+-- cujo WHERE não usa chave (e UPDATE com JOIN). Desliga só durante este script
+-- e restaura o valor original no fim.
+SET @safe_updates_antes = @@SQL_SAFE_UPDATES;
+SET SQL_SAFE_UPDATES = 0;
+
 -- ---------------------------------------------------------------------
 -- 1. INSERT — cadastros
 -- ---------------------------------------------------------------------
@@ -119,12 +125,12 @@ WHERE r.id_reserva IN (7, 8) AND r.status = 'RESERVADA';
 
 -- 3.2 Peça consertada (RF14): a bandeja quebrada da reserva 2 voltou do conserto
 UPDATE ocorrencia
-SET resolvida = TRUE, data_resolucao = '2026-10-25'
+SET resolvida = TRUE, data_resolucao = '2026-10-25', forma_resolucao = 'CONSERTADA'
 WHERE id_ocorrencia = 1;
 
 -- 3.3 Peça reposta (RF15): o vaso que faltou na reserva 2 foi comprado de novo
 UPDATE ocorrencia
-SET resolvida = TRUE, data_resolucao = '2026-11-05'
+SET resolvida = TRUE, data_resolucao = '2026-11-05', forma_resolucao = 'REPOSTA'
 WHERE id_ocorrencia = 2;
 
 -- 3.4 Compra de mais coroas para o Kit Princesa (estoque sobe 2)
@@ -133,13 +139,15 @@ WHERE descricao = 'Coroa decorativa';
 
 -- 3.5 Cliente trocou de número de WhatsApp
 UPDATE cliente SET telefone = '(81) 99777-0102'
-WHERE nome = 'Lucas Ferreira';
+WHERE id_cliente = 7;  -- Lucas Ferreira (filtrar pela chave, e não pelo nome)
 
 -- ---------------------------------------------------------------------
 -- 4. DELETE — anotação lançada em duplicidade
 -- ---------------------------------------------------------------------
 DELETE FROM observacao
 WHERE id_reserva = 9 AND texto LIKE 'teste%';
+
+SET SQL_SAFE_UPDATES = @safe_updates_antes;
 
 -- Conferência rápida
 SELECT 'cliente' AS tabela, COUNT(*) AS linhas FROM cliente UNION ALL

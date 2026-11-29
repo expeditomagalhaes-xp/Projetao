@@ -13,6 +13,9 @@ const STATUS = {
   DEVOLVIDA_COM_OCORRENCIA: "Com ocorrência",
 };
 const MOMENTO = { ATENDIMENTO: "Atendimento", RETIRADA: "Retirada", DEVOLUCAO: "Devolução" };
+// RF14 / RF15: como a ocorrência foi encerrada
+const FORMA_RESOLUCAO = { CONSERTADA: "consertada", REPOSTA: "reposta" };
+const textoResolucao = o => `${FORMA_RESOLUCAO[o.forma_resolucao] || "resolvida"} em ${dataCurta(o.data_resolucao)}`;
 const CONDICOES = "Peças devolvidas quebradas ou faltando serão cobradas pelo valor de reposição informado na devolução.";
 
 const ICONES = {
@@ -460,6 +463,10 @@ async function detalheReserva(id) {
   d.itens.forEach(i => (grupos[i.origem] ??= []).push(i));
   const total = d.itens.reduce((s, i) => s + i.quantidade, 0);
   const momentoPadrao = r.status === "RESERVADA" ? "ATENDIMENTO" : r.status === "RETIRADA" ? "RETIRADA" : "DEVOLUCAO";
+  // RF06/RN03: retirada e devolução só podem ser anotadas depois que aconteceram
+  const momentoPermitido = m => m === "ATENDIMENTO"
+    || (m === "RETIRADA" && r.status !== "RESERVADA")
+    || (m === "DEVOLUCAO" && r.status.startsWith("DEVOLVIDA"));
 
   tela.innerHTML = `
     <div class="detalhe-grid">
@@ -531,7 +538,7 @@ async function detalheReserva(id) {
             <div class="item">
               <div>
                 <h4>${o.quantidade}× ${esc(o.descricao)}</h4>
-                <p>${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"} · ${dinheiro(o.valor_informado)}${o.resolvida && o.data_resolucao ? ` · resolvida em ${dataCurta(o.data_resolucao)}` : ""}</p>
+                <p>${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"} · ${dinheiro(o.valor_informado)}${o.resolvida && o.data_resolucao ? ` · ${textoResolucao(o)}` : ""}</p>
               </div>
               ${o.resolvida ? '<span class="tag ok">Resolvida</span>' : '<span class="tag erro">Em aberto</span>'}
             </div>`).join("")}</div>
@@ -562,7 +569,7 @@ async function detalheReserva(id) {
     <div class="campo">
       <span class="rotulo">Momento</span>
       <div class="seg" role="group">${Object.entries(MOMENTO).map(([k, v]) =>
-        `<button type="button" data-m="${k}" aria-pressed="${k === momentoPadrao}">${v}</button>`).join("")}</div>
+        `<button type="button" data-m="${k}" aria-pressed="${k === momentoPadrao}"${momentoPermitido(k) ? "" : " disabled"}>${v}</button>`).join("")}</div>
     </div>
     <div class="campo">
       <label for="txtObs">Observação</label>
@@ -920,6 +927,8 @@ async function etapaPeriodo(topo) {
       msg = "Preencha a data da festa, a retirada e a devolução.";
     } else if (rascunho.festa < hojeSql()) {
       msg = "A data da festa não pode ser anterior a hoje.";
+    } else if (rascunho.retData < hojeSql()) {
+      msg = "A retirada não pode ser marcada para um dia que já passou.";
     } else if (devolucao_() <= retirada_()) {
       msg = "A devolução precisa ser depois da retirada.";
     } else if (rascunho.festa < rascunho.retData || rascunho.festa > rascunho.devData) {
@@ -934,7 +943,9 @@ async function etapaPeriodo(topo) {
     $("#festa").value = valor;
     const f = new Date(valor + "T12:00");
     if (!isNaN(f)) {
-      $("#retData").value = sqlData(new Date(f.getTime() - 864e5));
+      const vespera = sqlData(new Date(f.getTime() - 864e5));
+      // Festa hoje: a véspera já passou, então a retirada sugerida fica para hoje
+      $("#retData").value = vespera < hojeSql() ? hojeSql() : vespera;
       $("#devData").value = sqlData(new Date(f.getTime() + 864e5));
     }
     validar();
@@ -1266,7 +1277,7 @@ async function ocorrencias() {
           <span class="tag ${o.tipo === "QUEBRADA" ? "aviso" : "erro"}">${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"}</span>
         </div>
         <p class="dica" style="margin-top:8px">
-          <strong>${dinheiro(o.valor_informado)}</strong> · registrada ${dataCurta(o.data_registro)}${o.resolvida ? ` · <span style="color:var(--ok);font-weight:600">resolvida ${dataCurta(o.data_resolucao)}</span>` : ""}
+          <strong>${dinheiro(o.valor_informado)}</strong> · registrada ${dataCurta(o.data_registro)}${o.resolvida ? ` · <span style="color:var(--ok);font-weight:600">${textoResolucao(o)}</span>` : ""}
         </p>
         ${o.resolvida ? "" : `<div class="btns" style="margin-top:12px">
           ${o.tipo === "QUEBRADA" ? `<button type="button" class="btn peq" data-res="${o.id_ocorrencia}" data-forma="CONSERTADA">Peça consertada</button>` : ""}

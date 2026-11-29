@@ -5,7 +5,7 @@
 // Os dados ficam salvos no localStorage deste navegador.
 // =====================================================================
 (function () {
-  const CHAVE = "pegue_e_monte_demo_v2";
+  const CHAVE = "pegue_e_monte_demo_v3"; // v3: ocorrência guarda forma_resolucao
   const MOMENTOS_VALIDOS = new Set(["ATENDIMENTO", "RETIRADA", "DEVOLUCAO"]);
   const TIPOS_OCORRENCIA = new Set(["QUEBRADA", "FALTANDO"]);
   const FORMAS_RESOLUCAO = new Set(["CONSERTADA", "REPOSTA"]);
@@ -157,10 +157,10 @@
       { id_observacao: 6, id_reserva: 9, data_hora: "2026-11-28 20:30:00", momento: "ATENDIMENTO", texto: "Pedido pelo WhatsApp; cliente pediu para retirar às 15h" },
     ],
     ocorrencia: [
-      { id_ocorrencia: 1, id_reserva: 2, id_peca: 5, quantidade: 1, tipo: "QUEBRADA", valor_informado: 45.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-10-25" },
-      { id_ocorrencia: 2, id_reserva: 2, id_peca: 6, quantidade: 1, tipo: "FALTANDO", valor_informado: 60.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-11-05" },
-      { id_ocorrencia: 3, id_reserva: 4, id_peca: 14, quantidade: 1, tipo: "QUEBRADA", valor_informado: 35.0, data_registro: "2026-11-15", resolvida: false, data_resolucao: null },
-      { id_ocorrencia: 4, id_reserva: 6, id_peca: 5, quantidade: 2, tipo: "QUEBRADA", valor_informado: 90.0, data_registro: "2026-11-30", resolvida: false, data_resolucao: null },
+      { id_ocorrencia: 1, id_reserva: 2, id_peca: 5, quantidade: 1, tipo: "QUEBRADA", valor_informado: 45.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-10-25", forma_resolucao: "CONSERTADA" },
+      { id_ocorrencia: 2, id_reserva: 2, id_peca: 6, quantidade: 1, tipo: "FALTANDO", valor_informado: 60.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-11-05", forma_resolucao: "REPOSTA" },
+      { id_ocorrencia: 3, id_reserva: 4, id_peca: 14, quantidade: 1, tipo: "QUEBRADA", valor_informado: 35.0, data_registro: "2026-11-15", resolvida: false, data_resolucao: null, forma_resolucao: null },
+      { id_ocorrencia: 4, id_reserva: 6, id_peca: 5, quantidade: 2, tipo: "QUEBRADA", valor_informado: 90.0, data_registro: "2026-11-30", resolvida: false, data_resolucao: null, forma_resolucao: null },
     ],
   };
 
@@ -183,9 +183,37 @@
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 ? n : null;
   };
+  const dataReal = (a, m, d) => {
+    const x = new Date(Date.UTC(a, m - 1, d));
+    return x.getUTCFullYear() === a && x.getUTCMonth() === m - 1 && x.getUTCDate() === d;
+  };
+  const paraData = v => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "").trim());
+    return m && dataReal(+m[1], +m[2], +m[3]) ? m[0] : null;
+  };
+  const paraDataHora = v => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v ?? "").trim());
+    if (!m || !dataReal(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || +(m[6] || 0) > 59) return null;
+    return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || "00"}`;
+  };
   const cliente = id => db.cliente.find(c => c.id_cliente === id);
   const peca = id => db.peca.find(p => p.id_peca === id);
   const kit = id => db.kit.find(k => k.id_kit === id);
+
+  const digitos = v => String(v || "").replace(/\D/g, "");
+
+  // Maior quantidade da peça comprometida ao mesmo tempo em reservas ativas
+  function picoReservado(id_peca) {
+    const ativas = db.reserva.filter(r => ["RESERVADA", "RETIRADA"].includes(r.status));
+    const qtd = r => db.item_reserva.filter(ir => ir.id_reserva === r.id_reserva && ir.id_peca === id_peca).reduce((s, ir) => s + ir.quantidade, 0);
+    let pico = 0;
+    for (const r1 of ativas.filter(r => qtd(r) > 0)) {
+      const t = ativas.filter(r2 => r2.data_hora_retirada <= r1.data_hora_retirada && r2.data_hora_devolucao > r1.data_hora_retirada)
+        .reduce((s, r2) => s + qtd(r2), 0);
+      pico = Math.max(pico, t);
+    }
+    return pico;
+  }
 
   function emOcorrencia(id_peca) {
     return db.ocorrencia.filter(o => o.id_peca === id_peca && !o.resolvida).reduce((s, o) => s + o.quantidade, 0);
@@ -250,9 +278,10 @@
     }],
 
     ["GET", /^\/disponibilidade$/, (q) => {
-      if (!q.inicio || !q.fim) throw erro(400, "Informe início e fim do período.");
-      if (String(q.fim) <= String(q.inicio)) throw erro(400, "A devolução precisa ser depois da retirada.");
-      const pecas = saldo(q.inicio, q.fim);
+      const inicio = paraDataHora(q.inicio), fim = paraDataHora(q.fim);
+      if (!inicio || !fim) throw erro(400, "Informe início e fim do período (data e hora válidas).");
+      if (fim <= inicio) throw erro(400, "A devolução precisa ser depois da retirada.");
+      const pecas = saldo(inicio, fim);
       const livre = Object.fromEntries(pecas.map(p => [p.id_peca, p]));
       const kits = [...db.kit].sort((a, b) => a.nome.localeCompare(b.nome)).map(k => {
         const faltam = composicao(k.id_kit)
@@ -271,7 +300,9 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (db.cliente.some(c => c.telefone === telefone)) throw erro(409, "Já existe cliente com esse telefone.");
+      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone));
+      if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       const id = novoId("cliente", "id_cliente");
       db.cliente.push({ id_cliente: id, nome, telefone, instagram });
       return { id_cliente: id };
@@ -284,7 +315,9 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (db.cliente.some(c => c.telefone === telefone && c.id_cliente !== id)) throw erro(409, "Já existe cliente com esse telefone.");
+      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone) && c.id_cliente !== id);
+      if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       Object.assign(alvo, { nome, telefone, instagram });
       return { ok: true };
     }],
@@ -310,6 +343,10 @@
       if (!descricao || qtd === null) throw erro(400, "Informe descrição e estoque inteiro (0 ou mais).");
       if (db.peca.some(p => p.descricao.toLowerCase() === descricao.toLowerCase() && p.id_peca !== id)) {
         throw erro(409, "Já existe peça com essa descrição.");
+      }
+      const pico = picoReservado(id), emOc = emOcorrencia(id), minimo = pico + emOc;
+      if (qtd < minimo) {
+        throw erro(409, `O estoque não pode ficar abaixo de ${minimo}: há ${pico} em reservas ativas no mesmo período e ${emOc} em ocorrências em aberto.`);
       }
       Object.assign(alvo, { descricao, quantidade_estoque: qtd });
       return { ok: true };
@@ -395,14 +432,22 @@
     }],
 
     ["POST", /^\/reservas$/, (q, b) => {
-      const { id_cliente, data_festa, retirada, devolucao, kits = [], pecas = [], observacao } = b;
+      const { id_cliente, kits = [], pecas = [], observacao } = b;
       const clienteId = paraIntPositivo(id_cliente);
-      if (!clienteId || !data_festa || !retirada || !devolucao) {
+      if (!clienteId || !b.data_festa || !b.retirada || !b.devolucao) {
         throw erro(400, "Preencha cliente, data da festa, retirada e devolução.");
       }
+      const data_festa = paraData(b.data_festa);
+      const retirada = paraDataHora(b.retirada);
+      const devolucao = paraDataHora(b.devolucao);
+      if (!data_festa || !retirada || !devolucao) throw erro(400, "Data ou horário inválido. Use AAAA-MM-DD e HH:MM.");
+      if (devolucao <= retirada) throw erro(400, "A devolução precisa ser depois da retirada.");
+      if (data_festa < retirada.slice(0, 10) || data_festa > devolucao.slice(0, 10)) {
+        throw erro(400, "A data da festa precisa estar entre a retirada e a devolução.");
+      }
       if (!cliente(clienteId)) throw erro(404, "Cliente não encontrado.");
-      if (String(data_festa) < hoje()) throw erro(400, "A data da festa não pode ser anterior a hoje.");
-      if (String(devolucao) <= String(retirada)) throw erro(400, "A devolução precisa ser depois da retirada.");
+      if (data_festa < hoje()) throw erro(400, "A data da festa não pode ser anterior a hoje.");
+      if (retirada.slice(0, 10) < hoje()) throw erro(400, "A retirada não pode ser marcada para um dia que já passou.");
       const obsLimpa = observacao ? String(observacao).trim() : "";
       if (obsLimpa.length > 500) throw erro(400, "A observação pode ter no máximo 500 caracteres.");
 
@@ -449,10 +494,13 @@
     }],
 
     ["POST", /^\/reservas\/(\d+)\/observacoes$/, (q, b, id) => {
-      if (!db.reserva.some(x => x.id_reserva === id)) throw erro(404, "Reserva não encontrada.");
+      const res = db.reserva.find(x => x.id_reserva === id);
+      if (!res) throw erro(404, "Reserva não encontrada.");
       const momento = String(b.momento || "").trim();
       const texto = String(b.texto || "").trim();
       if (!MOMENTOS_VALIDOS.has(momento)) throw erro(400, "Momento inválido.");
+      if (momento === "RETIRADA" && res.status === "RESERVADA") throw erro(409, "A retirada ainda não aconteceu; use o momento Atendimento.");
+      if (momento === "DEVOLUCAO" && ["RESERVADA", "RETIRADA"].includes(res.status)) throw erro(409, "A devolução ainda não aconteceu; use outro momento.");
       if (!texto) throw erro(400, "Escreva a observação.");
       if (texto.length > 500) throw erro(400, "A observação pode ter no máximo 500 caracteres.");
       db.observacao.push({ id_observacao: novoId("observacao", "id_observacao"), id_reserva: id, data_hora: agora(), momento, texto });
@@ -510,6 +558,7 @@
         tipo: o.tipo,
         valor_informado: Number(o.valor),
         data_registro: hoje(),
+        forma_resolucao: null,
         resolvida: false,
         data_resolucao: null,
       }));
@@ -548,6 +597,7 @@
       }
       o.resolvida = true;
       o.data_resolucao = hoje();
+      o.forma_resolucao = forma;
       return { ok: true };
     }],
   ];

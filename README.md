@@ -16,17 +16,17 @@ app/
   .env.example             modelo de configuração local do MySQL
   public/                  front-end puro: index.html, style.css, app.js e demo.js
 documentos/                modelagem de negócio, requisitos, projeto de banco, modelo físico e roteiro (PDF e DOCX)
-diagramas/                 BPMN, diagrama de classes (.png e .mdj do StarUML), DER, modelo lógico e modelo físico
+diagramas/                 BPMN, casos de uso, diagrama de classes (.png e .mdj do StarUML), DER, modelo lógico e modelo físico
 ```
 
 ## 1. Banco de dados (MySQL 8 / Workbench)
 
 1. Abra `sql/01_ddl.sql` e execute tudo (raio ⚡). Cria o banco `pegue_e_monte`.
-2. Abra `sql/02_dml.sql` e execute tudo. Carrega os dados de exemplo.
+2. Abra `sql/02_dml.sql` e execute tudo. Carrega os dados de exemplo (o script desliga o *Safe Updates* do Workbench só enquanto roda e depois restaura).
 3. Abra `sql/03_dql.sql` e execute **uma consulta por vez**, com o cursor dentro dela:
    no Workbench 8.0 é **Ctrl+Enter**; no Workbench novo (26.x) é **Ctrl+Shift+Enter** (lá, Ctrl+Enter roda o arquivo inteiro).
    Antes das consultas B, execute as linhas `SET @inicio`, `SET @fim` e `SET @hoje`.
-4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; todos devem dar erro.
+4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; os 9 devem dar erro.
 
 Para recomeçar do zero antes da apresentação, rode novamente o `01_ddl.sql` e o `02_dml.sql`.
 
@@ -70,7 +70,7 @@ O arquivo `demo.js` simula toda a API com os mesmos dados do `02_dml.sql` e as m
 - **Detalhe da reserva**: linha do tempo de status (RN03), contato via WhatsApp/telefone, lista de reserva pronta para copiar ou enviar no WhatsApp (RF08), contrato, ocorrências e observações por momento (RF06).
 - **Conferir saída**: checklist peça a peça com barra de progresso e contrato obrigatório (RF09, RF10, RN04).
 - **Conferir devolução**: conferência inteira/problema com limite automático de quantidades e valores (RF11, RF12, RN05).
-- **Ocorrências**: filtro em aberto/resolvidas/todas e encerramento respeitando RN06 (`QUEBRADA` → consertada ou reposta; `FALTANDO` → apenas reposta).
+- **Ocorrências**: filtro em aberto/resolvidas/todas e encerramento respeitando RN06 (`QUEBRADA` → consertada ou reposta; `FALTANDO` → apenas reposta). A forma fica gravada em `forma_resolucao` e aparece no histórico (RF13–RF15).
 - **Cadastros**: disponibilidade com atalho *Reservar neste período*, clientes com histórico, peças/estoque e kits (RF01–RF03).
 
 ## 3. Roteiro sugerido para demonstração

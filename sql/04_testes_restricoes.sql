@@ -2,7 +2,8 @@
 -- PROJETÃO · PEGUE E MONTE
 -- 04_testes_restricoes.sql — cada comando abaixo DEVE FALHAR.
 -- Serve para mostrar na apresentação que as restrições protegem os dados.
--- No Workbench, execute um comando por vez (Ctrl+Enter com o cursor na linha).
+-- No Workbench, execute um comando por vez, com o cursor na linha:
+-- Ctrl+Enter no Workbench 8.0 ou Ctrl+Shift+Enter no Workbench 26.x.
 -- =====================================================================
 USE pegue_e_monte;
 
@@ -33,3 +34,8 @@ UPDATE ocorrencia SET resolvida = TRUE WHERE id_ocorrencia = 3;
 
 -- 8. ON DELETE RESTRICT: excluir peça que aparece em kits e reservas
 DELETE FROM peca WHERE id_peca = 5;
+
+-- 9. CHECK (RN06): peça que FALTOU não pode ser encerrada como consertada
+UPDATE ocorrencia
+SET resolvida = TRUE, data_resolucao = '2026-12-10', forma_resolucao = 'CONSERTADA'
+WHERE id_ocorrencia = 2;
