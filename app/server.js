@@ -901,7 +901,11 @@ const rotas = [
       if (forma === "CONSERTADA" && o.tipo !== "QUEBRADA") {
         throw falha(400, "Só peça quebrada pode ser consertada; peça que faltou precisa ser reposta.");
       }
-      await conn.query("UPDATE ocorrencia SET resolvida = TRUE, data_resolucao = CURDATE() WHERE id_ocorrencia = ?", [id]);
+      // RF14 / RF15: guarda como a ocorrência foi encerrada (consertada ou reposta)
+      await conn.query(
+        "UPDATE ocorrencia SET resolvida = TRUE, data_resolucao = CURDATE(), forma_resolucao = ? WHERE id_ocorrencia = ?",
+        [forma, id]
+      );
       await conn.commit();
       return { status: 200, data: { ok: true } };
     } catch (e) {

@@ -5,7 +5,7 @@
 // Os dados ficam salvos no localStorage deste navegador.
 // =====================================================================
 (function () {
-  const CHAVE = "pegue_e_monte_demo_v2";
+  const CHAVE = "pegue_e_monte_demo_v3"; // v3: ocorrência guarda forma_resolucao
   const MOMENTOS_VALIDOS = new Set(["ATENDIMENTO", "RETIRADA", "DEVOLUCAO"]);
   const TIPOS_OCORRENCIA = new Set(["QUEBRADA", "FALTANDO"]);
   const FORMAS_RESOLUCAO = new Set(["CONSERTADA", "REPOSTA"]);
@@ -157,10 +157,10 @@
       { id_observacao: 6, id_reserva: 9, data_hora: "2026-11-28 20:30:00", momento: "ATENDIMENTO", texto: "Pedido pelo WhatsApp; cliente pediu para retirar às 15h" },
     ],
     ocorrencia: [
-      { id_ocorrencia: 1, id_reserva: 2, id_peca: 5, quantidade: 1, tipo: "QUEBRADA", valor_informado: 45.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-10-25" },
-      { id_ocorrencia: 2, id_reserva: 2, id_peca: 6, quantidade: 1, tipo: "FALTANDO", valor_informado: 60.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-11-05" },
-      { id_ocorrencia: 3, id_reserva: 4, id_peca: 14, quantidade: 1, tipo: "QUEBRADA", valor_informado: 35.0, data_registro: "2026-11-15", resolvida: false, data_resolucao: null },
-      { id_ocorrencia: 4, id_reserva: 6, id_peca: 5, quantidade: 2, tipo: "QUEBRADA", valor_informado: 90.0, data_registro: "2026-11-30", resolvida: false, data_resolucao: null },
+      { id_ocorrencia: 1, id_reserva: 2, id_peca: 5, quantidade: 1, tipo: "QUEBRADA", valor_informado: 45.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-10-25", forma_resolucao: "CONSERTADA" },
+      { id_ocorrencia: 2, id_reserva: 2, id_peca: 6, quantidade: 1, tipo: "FALTANDO", valor_informado: 60.0, data_registro: "2026-10-18", resolvida: true, data_resolucao: "2026-11-05", forma_resolucao: "REPOSTA" },
+      { id_ocorrencia: 3, id_reserva: 4, id_peca: 14, quantidade: 1, tipo: "QUEBRADA", valor_informado: 35.0, data_registro: "2026-11-15", resolvida: false, data_resolucao: null, forma_resolucao: null },
+      { id_ocorrencia: 4, id_reserva: 6, id_peca: 5, quantidade: 2, tipo: "QUEBRADA", valor_informado: 90.0, data_registro: "2026-11-30", resolvida: false, data_resolucao: null, forma_resolucao: null },
     ],
   };
 
@@ -558,6 +558,7 @@
         tipo: o.tipo,
         valor_informado: Number(o.valor),
         data_registro: hoje(),
+        forma_resolucao: null,
         resolvida: false,
         data_resolucao: null,
       }));
@@ -596,6 +597,7 @@
       }
       o.resolvida = true;
       o.data_resolucao = hoje();
+      o.forma_resolucao = forma;
       return { ok: true };
     }],
   ];

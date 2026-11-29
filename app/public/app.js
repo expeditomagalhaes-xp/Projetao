@@ -13,6 +13,9 @@ const STATUS = {
   DEVOLVIDA_COM_OCORRENCIA: "Com ocorrência",
 };
 const MOMENTO = { ATENDIMENTO: "Atendimento", RETIRADA: "Retirada", DEVOLUCAO: "Devolução" };
+// RF14 / RF15: como a ocorrência foi encerrada
+const FORMA_RESOLUCAO = { CONSERTADA: "consertada", REPOSTA: "reposta" };
+const textoResolucao = o => `${FORMA_RESOLUCAO[o.forma_resolucao] || "resolvida"} em ${dataCurta(o.data_resolucao)}`;
 const CONDICOES = "Peças devolvidas quebradas ou faltando serão cobradas pelo valor de reposição informado na devolução.";
 
 const ICONES = {
@@ -535,7 +538,7 @@ async function detalheReserva(id) {
             <div class="item">
               <div>
                 <h4>${o.quantidade}× ${esc(o.descricao)}</h4>
-                <p>${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"} · ${dinheiro(o.valor_informado)}${o.resolvida && o.data_resolucao ? ` · resolvida em ${dataCurta(o.data_resolucao)}` : ""}</p>
+                <p>${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"} · ${dinheiro(o.valor_informado)}${o.resolvida && o.data_resolucao ? ` · ${textoResolucao(o)}` : ""}</p>
               </div>
               ${o.resolvida ? '<span class="tag ok">Resolvida</span>' : '<span class="tag erro">Em aberto</span>'}
             </div>`).join("")}</div>
@@ -1274,7 +1277,7 @@ async function ocorrencias() {
           <span class="tag ${o.tipo === "QUEBRADA" ? "aviso" : "erro"}">${o.tipo === "QUEBRADA" ? "Quebrada" : "Faltando"}</span>
         </div>
         <p class="dica" style="margin-top:8px">
-          <strong>${dinheiro(o.valor_informado)}</strong> · registrada ${dataCurta(o.data_registro)}${o.resolvida ? ` · <span style="color:var(--ok);font-weight:600">resolvida ${dataCurta(o.data_resolucao)}</span>` : ""}
+          <strong>${dinheiro(o.valor_informado)}</strong> · registrada ${dataCurta(o.data_registro)}${o.resolvida ? ` · <span style="color:var(--ok);font-weight:600">${textoResolucao(o)}</span>` : ""}
         </p>
         ${o.resolvida ? "" : `<div class="btns" style="margin-top:12px">
           ${o.tipo === "QUEBRADA" ? `<button type="button" class="btn peq" data-res="${o.id_ocorrencia}" data-forma="CONSERTADA">Peça consertada</button>` : ""}

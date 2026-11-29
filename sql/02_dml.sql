@@ -125,12 +125,12 @@ WHERE r.id_reserva IN (7, 8) AND r.status = 'RESERVADA';
 
 -- 3.2 Peça consertada (RF14): a bandeja quebrada da reserva 2 voltou do conserto
 UPDATE ocorrencia
-SET resolvida = TRUE, data_resolucao = '2026-10-25'
+SET resolvida = TRUE, data_resolucao = '2026-10-25', forma_resolucao = 'CONSERTADA'
 WHERE id_ocorrencia = 1;
 
 -- 3.3 Peça reposta (RF15): o vaso que faltou na reserva 2 foi comprado de novo
 UPDATE ocorrencia
-SET resolvida = TRUE, data_resolucao = '2026-11-05'
+SET resolvida = TRUE, data_resolucao = '2026-11-05', forma_resolucao = 'REPOSTA'
 WHERE id_ocorrencia = 2;
 
 -- 3.4 Compra de mais coroas para o Kit Princesa (estoque sobe 2)
