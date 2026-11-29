@@ -179,6 +179,24 @@
 											"height": 13,
 											"text": "-telefone: String",
 											"horizontalAlignment": 0
+										},
+										{
+											"_type": "UMLAttributeView",
+											"_id": "AAAAAAGhInstaView01=",
+											"_parent": {
+												"$ref": "AAAAAAGheOZIiBO="
+											},
+											"model": {
+												"$ref": "AAAAAAGhInstaAttr01="
+											},
+											"font": "Arial;13;0",
+											"parentStyle": true,
+											"left": 45,
+											"top": 275,
+											"width": 150,
+											"height": 13,
+											"text": "-instagram: String",
+											"horizontalAlignment": 0
 										}
 									],
 									"font": "Arial;13;0",
@@ -186,7 +204,7 @@
 									"left": 40,
 									"top": 225,
 									"width": 160,
-									"height": 53
+									"height": 68
 								},
 								{
 									"_type": "UMLOperationCompartmentView",
@@ -200,7 +218,7 @@
 									"font": "Arial;13;0",
 									"parentStyle": true,
 									"left": 40,
-									"top": 278,
+									"top": 293,
 									"width": 160,
 									"height": 10
 								},
@@ -245,7 +263,7 @@
 							"left": 40,
 							"top": 200,
 							"width": 160,
-							"height": 88,
+							"height": 103,
 							"nameCompartment": {
 								"$ref": "AAAAAAGhf6pWkLU="
 							},
@@ -6213,6 +6231,16 @@
 								"$ref": "AAAAAAGhodJFCrn="
 							},
 							"name": "telefone",
+							"visibility": "private",
+							"type": "String"
+						},
+						{
+							"_type": "UMLAttribute",
+							"_id": "AAAAAAGhInstaAttr01=",
+							"_parent": {
+								"$ref": "AAAAAAGhodJFCrn="
+							},
+							"name": "instagram",
 							"visibility": "private",
 							"type": "String"
 						}
