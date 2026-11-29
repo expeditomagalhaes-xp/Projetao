@@ -16,7 +16,7 @@ app/
   .env.example             modelo de configuração local do MySQL
   public/                  front-end puro: index.html, style.css, app.js e demo.js
 documentos/                modelagem de negócio, requisitos, projeto de banco, modelo físico e roteiro (PDF e DOCX); histórias de usuário (XLSX)
-diagramas/                 BPMN, casos de uso, diagrama de classes (.png e .mdj do StarUML), DER, modelo lógico e modelo físico
+diagramas/                 BPMN, casos de uso, diagrama de classes (.png, .mdj do StarUML e especificação em .md), DER, modelo lógico e modelo físico
 ```
 
 ## 1. Banco de dados (MySQL 8 / Workbench)
