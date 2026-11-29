@@ -7,6 +7,12 @@ USE pegue_e_monte;
 
 SET NAMES utf8mb4;  -- garante acentos corretos ao rodar o script
 
+-- O MySQL Workbench vem com "Safe Updates" ligado, que bloqueia UPDATE/DELETE
+-- cujo WHERE não usa chave (e UPDATE com JOIN). Desliga só durante este script
+-- e restaura o valor original no fim.
+SET @safe_updates_antes = @@SQL_SAFE_UPDATES;
+SET SQL_SAFE_UPDATES = 0;
+
 -- ---------------------------------------------------------------------
 -- 1. INSERT — cadastros
 -- ---------------------------------------------------------------------
@@ -133,13 +139,15 @@ WHERE descricao = 'Coroa decorativa';
 
 -- 3.5 Cliente trocou de número de WhatsApp
 UPDATE cliente SET telefone = '(81) 99777-0102'
-WHERE nome = 'Lucas Ferreira';
+WHERE id_cliente = 7;  -- Lucas Ferreira (filtrar pela chave, e não pelo nome)
 
 -- ---------------------------------------------------------------------
 -- 4. DELETE — anotação lançada em duplicidade
 -- ---------------------------------------------------------------------
 DELETE FROM observacao
 WHERE id_reserva = 9 AND texto LIKE 'teste%';
+
+SET SQL_SAFE_UPDATES = @safe_updates_antes;
 
 -- Conferência rápida
 SELECT 'cliente' AS tabela, COUNT(*) AS linhas FROM cliente UNION ALL
