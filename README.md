@@ -15,13 +15,16 @@ app/
   package.json             única dependência: mysql2
   .env.example             modelo de configuração local do MySQL
   public/                  front-end puro: index.html, style.css, app.js e demo.js
+documentos/                modelagem de negócio, requisitos, projeto de banco, modelo físico e roteiro (PDF e DOCX)
+diagramas/                 BPMN, diagrama de classes (.png e .mdj do StarUML), DER, modelo lógico e modelo físico
 ```
 
 ## 1. Banco de dados (MySQL 8 / Workbench)
 
 1. Abra `sql/01_ddl.sql` e execute tudo (raio ⚡). Cria o banco `pegue_e_monte`.
 2. Abra `sql/02_dml.sql` e execute tudo. Carrega os dados de exemplo.
-3. Abra `sql/03_dql.sql` e execute **uma consulta por vez** (cursor na consulta + Ctrl+Enter).
+3. Abra `sql/03_dql.sql` e execute **uma consulta por vez**, com o cursor dentro dela:
+   no Workbench 8.0 é **Ctrl+Enter**; no Workbench novo (26.x) é **Ctrl+Shift+Enter** (lá, Ctrl+Enter roda o arquivo inteiro).
    Antes das consultas B, execute as linhas `SET @inicio`, `SET @fim` e `SET @hoje`.
 4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; todos devem dar erro.
 
@@ -36,18 +39,21 @@ cd app
 npm install
 ```
 
-Configure as credenciais do MySQL copiando `app/.env.example` para `app/.env` (arquivo ignorado pelo Git) ou passando por variável de ambiente:
+Configure as credenciais do MySQL copiando `app/.env.example` para `app/.env` (arquivo ignorado pelo Git) ou passando por variável de ambiente. Troque `SUA_SENHA` pela senha do seu usuário root do MySQL; cada integrante usa a sua, e o `.env` nunca deve ir para o GitHub:
 
 - **Windows (PowerShell)**:
   ```powershell
-  $env:DB_USER="root"; $env:DB_PASSWORD="root"; npm start
+  $env:DB_USER="root"; $env:DB_PASSWORD="SUA_SENHA"; npm start
   ```
 - **Linux/macOS**:
   ```bash
-  DB_USER=root DB_PASSWORD=root npm start
+  DB_USER=root DB_PASSWORD=SUA_SENHA npm start
   ```
 
 Abra http://localhost:3000 (ou http://localhost:3000/api/health para verificar a conexão com o MySQL).
+
+> **Windows:** se o PowerShell disser que *a execução de scripts foi desabilitada*, rode uma vez
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ou use `npm.cmd` no lugar de `npm`.
 
 ### Modo demonstração (GitHub Pages / sem back-end)
 
