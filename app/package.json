@@ -1,13 +1,12 @@
 {
   "name": "pegue-e-monte-reservas",
-  "version": "1.0.0",
-  "description": "Sistema de controle de reservas - Pegue e Monte (Projetão)",
+  "version": "2.0.0",
+  "description": "Sistema de controle de reservas - Pegue e Monte (Node.js puro + MySQL 8 + HTML/CSS/JS puro)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
     "mysql2": "^3.11.5"
   }
 }
