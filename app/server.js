@@ -576,6 +576,11 @@ const rotas = [
 
     const conn = await db.getConnection();
     try {
+      // READ COMMITTED: depois do FOR UPDATE nas peças, o cálculo do saldo enxerga as
+      // reservas que outra transação acabou de confirmar. No REPEATABLE READ (padrão do
+      // InnoDB) a leitura usaria a "foto" tirada no primeiro SELECT e duas reservas
+      // simultâneas poderiam levar a mesma última unidade (RN01).
+      await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await conn.beginTransaction();
 
       const [[cli]] = await conn.query("SELECT id_cliente FROM cliente WHERE id_cliente = ?", [clienteId]);
