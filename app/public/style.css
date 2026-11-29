@@ -1,0 +1,133 @@
+:root {
+  --primaria: #0f766e;
+  --primaria-escura: #115e59;
+  --destaque: #f97316;
+  --fundo: #f4f6f5;
+  --cartao: #ffffff;
+  --texto: #1f2937;
+  --suave: #6b7280;
+  --borda: #e5e7eb;
+  --ok: #15803d;
+  --alerta: #b45309;
+  --erro: #b91c1c;
+  --raio: 12px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+  font-size: 15px;
+}
+h1 { font-size: 1.45rem; margin: 0 0 4px; }
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+p.sub { color: var(--suave); margin: 0 0 18px; }
+
+/* Topo e menu */
+.topo {
+  background: var(--primaria);
+  color: #fff;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 20px;
+  position: sticky; top: 0; z-index: 10;
+}
+.marca { display: flex; align-items: center; gap: 10px; }
+.marca small { display: block; opacity: .8; font-size: .78rem; }
+.logo {
+  background: var(--destaque); color: #fff; font-weight: 800;
+  width: 38px; height: 38px; border-radius: 10px;
+  display: grid; place-items: center; letter-spacing: .5px;
+}
+.menu-btn { display: none; background: none; border: 0; color: #fff; font-size: 1.6rem; cursor: pointer; }
+.menu {
+  background: var(--primaria-escura);
+  display: flex; gap: 4px; padding: 0 16px; overflow-x: auto;
+  position: sticky; top: 62px; z-index: 9;
+}
+.menu a {
+  color: #d1fae5; text-decoration: none; padding: 11px 14px; white-space: nowrap;
+  border-bottom: 3px solid transparent; font-weight: 500;
+}
+.menu a.ativo { color: #fff; border-bottom-color: var(--destaque); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+
+/* Cartões e grades */
+.cartao {
+  background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio);
+  padding: 18px; margin-bottom: 16px;
+}
+.grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
+.numero { font-size: 2rem; font-weight: 700; }
+.numero + span { color: var(--suave); font-size: .85rem; }
+.duas { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+
+/* Tabelas */
+.tabela-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+th { font-size: .78rem; text-transform: uppercase; letter-spacing: .4px; color: var(--suave); }
+tr.clicavel { cursor: pointer; }
+tr.clicavel:hover { background: #f0fdfa; }
+
+/* Etiquetas de status */
+.tag { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.RESERVADA { background: #dbeafe; color: #1e40af; }
+.RETIRADA { background: #fef3c7; color: #92400e; }
+.DEVOLVIDA { background: #dcfce7; color: #166534; }
+.DEVOLVIDA_COM_OCORRENCIA { background: #fee2e2; color: #991b1b; }
+.livre { color: var(--ok); font-weight: 600; }
+.pouco { color: var(--alerta); font-weight: 600; }
+.zero { color: var(--erro); font-weight: 600; }
+
+/* Formulários */
+form .campos { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+label { display: flex; flex-direction: column; gap: 5px; font-size: .85rem; font-weight: 600; color: #374151; }
+input, select, textarea {
+  font: inherit; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid #99f6e4; border-color: var(--primaria); }
+textarea { min-height: 70px; resize: vertical; }
+.acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+button.btn {
+  font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer;
+  background: var(--primaria); color: #fff;
+}
+button.btn:hover { background: var(--primaria-escura); }
+button.btn.sec { background: #e5e7eb; color: var(--texto); }
+button.btn.laranja { background: var(--destaque); }
+button.btn.pequeno { padding: 6px 10px; font-size: .82rem; }
+.filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+.check-lista { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.check-lista label { flex-direction: row; align-items: center; font-weight: 500; border: 1px solid var(--borda); padding: 10px; border-radius: 8px; }
+.linha-peca { display: grid; grid-template-columns: 1fr 90px 40px; gap: 8px; margin-bottom: 8px; }
+.resultado-disp { margin-top: 12px; padding: 12px; border-radius: 8px; }
+.resultado-disp.ok { background: #dcfce7; color: #14532d; }
+.resultado-disp.nao { background: #fee2e2; color: #7f1d1d; }
+.vazio { color: var(--suave); font-style: italic; }
+dl.info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+dl.info dt { color: var(--suave); }
+dl.info dd { margin: 0; font-weight: 500; }
+
+/* Modal e aviso */
+.modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: grid; place-items: center; z-index: 50; padding: 16px; }
+.modal[hidden] { display: none; }
+.modal-caixa { background: #fff; border-radius: var(--raio); padding: 22px; width: min(760px, 100%); max-height: 90vh; overflow: auto; position: relative; }
+.fechar { position: absolute; right: 12px; top: 8px; background: none; border: 0; font-size: 1.6rem; cursor: pointer; color: var(--suave); }
+.aviso {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  background: var(--texto); color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 60; max-width: 90vw;
+}
+.aviso.erro { background: var(--erro); }
+.aviso.ok { background: var(--ok); }
+
+@media (max-width: 720px) {
+  .menu-btn { display: block; }
+  .menu { flex-direction: column; display: none; padding: 0; }
+  .menu.aberto { display: flex; }
+  .menu a { border-bottom: 1px solid rgba(255,255,255,.08); border-left: 3px solid transparent; }
+  .menu a.ativo { border-left-color: var(--destaque); border-bottom-color: rgba(255,255,255,.08); }
+  .duas { grid-template-columns: 1fr; }
+  main { padding: 16px 12px 60px; }
+}
+.grade .tag { white-space: normal; }

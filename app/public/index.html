@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pegue e Monte · Reservas</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <span class="logo">PM</span>
+      <div>
+        <strong>Pegue e Monte</strong>
+        <small>Controle de reservas</small>
+      </div>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Abrir menu">☰</button>
+  </header>
+
+  <nav class="menu" id="menu">
+    <a href="#inicio" data-tela="inicio">Início</a>
+    <a href="#reservas" data-tela="reservas">Reservas</a>
+    <a href="#nova" data-tela="nova">Nova reserva</a>
+    <a href="#disponibilidade" data-tela="disponibilidade">Disponibilidade</a>
+    <a href="#ocorrencias" data-tela="ocorrencias">Ocorrências</a>
+    <a href="#clientes" data-tela="clientes">Clientes</a>
+    <a href="#pecas" data-tela="pecas">Peças</a>
+    <a href="#kits" data-tela="kits">Kits</a>
+  </nav>
+
+  <main id="conteudo"></main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-caixa">
+      <button class="fechar" id="fecharModal" aria-label="Fechar">×</button>
+      <div id="modalCorpo"></div>
+    </div>
+  </div>
+  <div class="aviso" id="aviso" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
