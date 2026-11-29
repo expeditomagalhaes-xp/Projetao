@@ -1,21 +1,23 @@
 # Pegue e Monte · Sistema de controle de reservas (Projetão)
 
-Projeto com banco de dados MySQL e aplicação web em HTML, CSS e JavaScript, com back-end em Node.js (Express).
+Projeto com banco de dados **MySQL 8** e aplicação web **100% sem frameworks**: front-end em **HTML, CSS e JavaScript puro** (mobile-first e responsivo no desktop) e back-end em **Node.js puro** (`node:http`) + driver `mysql2/promise`.
 
 ## Pastas
 
-```
+```text
 sql/
-  01_ddl.sql               criação do banco, das tabelas, ALTERs e a view
+  01_ddl.sql               criação do banco, das tabelas, ALTERs e view vw_peca_indisponivel
   02_dml.sql               INSERT, UPDATE e DELETE com os dados de exemplo
-  03_dql.sql               consultas básicas (A1–A3) e avançadas (B1–B6, uma por integrante)
+  03_dql.sql               consultas básicas (A1–A3) e avançadas (B1–B6)
   04_testes_restricoes.sql comandos que DEVEM falhar (mostram as restrições funcionando)
 app/
-  server.js                back-end Node.js + Express (API REST)
-  public/                  front-end: index.html, style.css, app.js
+  server.js                back-end em Node.js puro (node:http + mysql2/promise, transações ACID)
+  package.json             única dependência: mysql2
+  .env.example             modelo de configuração local do MySQL
+  public/                  front-end puro: index.html, style.css, app.js e demo.js
 ```
 
-## 1. Banco de dados (MySQL Workbench)
+## 1. Banco de dados (MySQL 8 / Workbench)
 
 1. Abra `sql/01_ddl.sql` e execute tudo (raio ⚡). Cria o banco `pegue_e_monte`.
 2. Abra `sql/02_dml.sql` e execute tudo. Carrega os dados de exemplo.
@@ -23,47 +25,53 @@ app/
    Antes das consultas B, execute as linhas `SET @inicio`, `SET @fim` e `SET @hoje`.
 4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; todos devem dar erro.
 
-Para recomeçar do zero antes da apresentação, rode de novo o 01 e o 02.
+Para recomeçar do zero antes da apresentação, rode novamente o `01_ddl.sql` e o `02_dml.sql`.
 
-## 2. Aplicação (Node.js)
+## 2. Aplicação (Node.js puro + MySQL)
 
 Pré-requisito: Node.js 18 ou mais novo.
 
 ```bash
 cd app
 npm install
-npm start
 ```
 
-Abra http://localhost:3000.
+Configure as credenciais do MySQL copiando `app/.env.example` para `app/.env` (arquivo ignorado pelo Git) ou passando por variável de ambiente:
 
-Se o seu MySQL tiver senha no usuário root, informe antes de iniciar:
+- **Windows (PowerShell)**:
+  ```powershell
+  $env:DB_USER="root"; $env:DB_PASSWORD="root"; npm start
+  ```
+- **Linux/macOS**:
+  ```bash
+  DB_USER=root DB_PASSWORD=root npm start
+  ```
 
-- Windows (PowerShell): `$env:DB_PASSWORD="sua_senha"; npm start`
-- Linux/macOS: `DB_PASSWORD=sua_senha npm start`
+Abra http://localhost:3000 (ou http://localhost:3000/api/health para verificar a conexão com o MySQL).
 
-Também dá para mudar `DB_USER`, `DB_HOST`, `DB_PORT` e `DB_NAME` do mesmo jeito, ou editar os valores padrão no início do `server.js`.
+### Modo demonstração (GitHub Pages / sem back-end)
 
-### Modo demonstração (sem banco)
+O front-end também roda sozinho, sem Node e sem MySQL: basta publicar `app/public/` no **GitHub Pages**, abrir `app/public/index.html` direto no navegador ou acessar `http://localhost:3000/?demo`.
+O arquivo `demo.js` simula toda a API com os mesmos dados do `02_dml.sql` e as mesmas regras RN01–RN07, salvando as alterações no `localStorage` do navegador (com botão rápido **Restaurar exemplo** no topo e em *Cadastros*).
 
-O front também roda sozinho, sem Node e sem MySQL: abra `app/public/index.html` direto no navegador (ou acrescente `?demo` no endereço). O `demo.js` simula a API com os mesmos dados do `02_dml.sql` e guarda as alterações só naquele navegador. Esse modo liga sozinho quando o site está no GitHub Pages.
+### Telas e UX responsiva (celular e desktop)
 
-### Telas (pensadas para o celular)
+- **Celular (< 900 px)**: navegação por abas inferiores (*Bottom Tabs*) com `+ Reservar` destacado, badge de ocorrências abertas e *bottom sheets* para formulários rápidos.
+- **Desktop (≥ 900 px)**: barra lateral fixa com atalho de nova reserva, grades em 2 colunas para listas, detalhe da reserva em 2 colunas e modais centralizados sem esticar formulários.
+- **Agenda**: resumo por status, alerta de pendências em atraso, filtros rápidos (tudo/retiradas/devoluções) e atalho direto de WhatsApp em cada evento.
+- **Reservas**: busca por cliente ou número, chips com contagem por status e filtro por período da festa com atalhos rápidos (RF07).
+- **Nova reserva (4 passos)**: Período → Kits e peças com disponibilidade calculada em tempo real (RF04, RN01) → Cliente (busca ou cadastro inline) → Revisão e confirmação com snapshot por peça (RF05, RN02, RN07).
+- **Detalhe da reserva**: linha do tempo de status (RN03), contato via WhatsApp/telefone, lista de reserva pronta para copiar ou enviar no WhatsApp (RF08), contrato, ocorrências e observações por momento (RF06).
+- **Conferir saída**: checklist peça a peça com barra de progresso e contrato obrigatório (RF09, RF10, RN04).
+- **Conferir devolução**: conferência inteira/problema com limite automático de quantidades e valores (RF11, RF12, RN05).
+- **Ocorrências**: filtro em aberto/resolvidas/todas e encerramento respeitando RN06 (`QUEBRADA` → consertada ou reposta; `FALTANDO` → apenas reposta).
+- **Cadastros**: disponibilidade com atalho *Reservar neste período*, clientes com histórico, peças/estoque e kits (RF01–RF03).
 
-- **Agenda**: retiradas e devoluções por dia, com atrasadas em destaque.
-- **Reservas**: busca por cliente ou número, filtro por status e período da festa (RF07).
-- **Reservar**: nova reserva em 4 etapas — período, kits e peças com a disponibilidade calculada na hora (RF04, RN01), cliente e revisão (RF05, RN02).
-- **Detalhe da reserva**: status (RN03), contato por WhatsApp, lista de reserva para enviar (RF08), contrato, ocorrências e observações (RF06).
-- **Conferir saída**: checklist peça a peça e contrato obrigatório (RF09, RF10, RN04).
-- **Conferir devolução**: inteira ou com problema, quantidades e valores (RF11, RF12, RN05).
-- **Ocorrências**: em aberto e resolvidas, peça consertada ou reposta (RF13, RF14, RF15, RN06).
-- **Cadastros**: clientes, peças, kits (cadastrar e alterar, RF01–RF03) e disponibilidade.
+## 3. Roteiro sugerido para demonstração
 
-## 3. Roteiro sugerido para a demonstração
-
-1. **Início**: resumo por status, próximas retiradas e devoluções esperadas.
-2. **Disponibilidade**: período de 12/12 15:00 a 14/12 18:00. O Kit Princesa aparece indisponível (falta o castelo).
-3. **Nova reserva**: cliente Fernanda, mesmo período, marcar Kit Princesa e clicar em *Verificar*. O sistema recusa e sugere outros kits. Trocar para o Kit Jardim e registrar.
-4. **Reservas**: abrir a reserva nova, emitir a lista e registrar a retirada (contrato).
-5. Abrir a reserva 7 (retirada) e registrar a devolução com 1 peça quebrada. O status vira *Devolvida com ocorrência*.
-6. **Ocorrências**: encerrar uma ocorrência com *Peça consertada*. A peça volta para a disponibilidade.
+1. **Agenda**: confira os indicadores de *A retirar*, *Em festa* e *Ocorrências* e as próximas movimentações por dia.
+2. **Disponibilidade**: consulte `12/12 15:00` a `14/12 18:00`. O *Kit Princesa* aparece indisponível (falta o *Castelo de MDF*).
+3. **Nova reserva**: inicie para a festa de `13/12`, veja o *Kit Princesa* bloqueado com o motivo, selecione o *Kit Jardim* + uma peça avulsa, escolha a cliente *Fernanda* e confirme.
+4. **Detalhe e Retirada**: envie/copie a lista da nova reserva e registre a retirada assinando o contrato (RN04).
+5. **Devolução**: abra a reserva 7 (*Retirada*) e registre a devolução com 1 peça quebrada. O status muda para *Com ocorrência* e o badge da aba *Ocorrências* sobe na hora.
+6. **Ocorrências**: encerre uma ocorrência com *Peça consertada* (RN06) e confirme na tela *Disponibilidade* que a unidade voltou a ficar livre.
