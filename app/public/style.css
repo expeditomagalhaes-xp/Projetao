@@ -190,6 +190,8 @@ main {
   padding: 16px 16px calc(var(--abas) + 104px + var(--seguro-baixo));
   outline: none;
 }
+/* main recebe foco por script a cada troca de tela (leitor de tela); não precisa de contorno visível */
+#tela:focus, #tela:focus-visible { outline: none; }
 
 .secao { margin-top: 22px; }
 .secao:first-child { margin-top: 0; }
