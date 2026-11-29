@@ -367,7 +367,7 @@ const rotas = [
     const telefone = String(body.telefone || "").trim();
     const instagram = String(body.instagram || "").trim() || null;
     if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
-    if (digitos(telefone).length < 8) throw falha(400, "Informe um telefone válido, com DDD.");
+    if (digitos(telefone).length < 10) throw falha(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
     const dono = await telefoneEmUso(telefone);
     if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
     try {
@@ -389,7 +389,7 @@ const rotas = [
     const telefone = String(body.telefone || "").trim();
     const instagram = String(body.instagram || "").trim() || null;
     if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
-    if (digitos(telefone).length < 8) throw falha(400, "Informe um telefone válido, com DDD.");
+    if (digitos(telefone).length < 10) throw falha(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
     const dono = await telefoneEmUso(telefone, id);
     if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
     try {
