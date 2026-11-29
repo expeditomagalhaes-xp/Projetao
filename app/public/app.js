@@ -920,6 +920,8 @@ async function etapaPeriodo(topo) {
       msg = "Preencha a data da festa, a retirada e a devolução.";
     } else if (rascunho.festa < hojeSql()) {
       msg = "A data da festa não pode ser anterior a hoje.";
+    } else if (rascunho.retData < hojeSql()) {
+      msg = "A retirada não pode ser marcada para um dia que já passou.";
     } else if (devolucao_() <= retirada_()) {
       msg = "A devolução precisa ser depois da retirada.";
     } else if (rascunho.festa < rascunho.retData || rascunho.festa > rascunho.devData) {
@@ -934,7 +936,9 @@ async function etapaPeriodo(topo) {
     $("#festa").value = valor;
     const f = new Date(valor + "T12:00");
     if (!isNaN(f)) {
-      $("#retData").value = sqlData(new Date(f.getTime() - 864e5));
+      const vespera = sqlData(new Date(f.getTime() - 864e5));
+      // Festa hoje: a véspera já passou, então a retirada sugerida fica para hoje
+      $("#retData").value = vespera < hojeSql() ? hojeSql() : vespera;
       $("#devData").value = sqlData(new Date(f.getTime() + 864e5));
     }
     validar();

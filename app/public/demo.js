@@ -183,6 +183,19 @@
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 ? n : null;
   };
+  const dataReal = (a, m, d) => {
+    const x = new Date(Date.UTC(a, m - 1, d));
+    return x.getUTCFullYear() === a && x.getUTCMonth() === m - 1 && x.getUTCDate() === d;
+  };
+  const paraData = v => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "").trim());
+    return m && dataReal(+m[1], +m[2], +m[3]) ? m[0] : null;
+  };
+  const paraDataHora = v => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v ?? "").trim());
+    if (!m || !dataReal(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || +(m[6] || 0) > 59) return null;
+    return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || "00"}`;
+  };
   const cliente = id => db.cliente.find(c => c.id_cliente === id);
   const peca = id => db.peca.find(p => p.id_peca === id);
   const kit = id => db.kit.find(k => k.id_kit === id);
@@ -250,9 +263,10 @@
     }],
 
     ["GET", /^\/disponibilidade$/, (q) => {
-      if (!q.inicio || !q.fim) throw erro(400, "Informe início e fim do período.");
-      if (String(q.fim) <= String(q.inicio)) throw erro(400, "A devolução precisa ser depois da retirada.");
-      const pecas = saldo(q.inicio, q.fim);
+      const inicio = paraDataHora(q.inicio), fim = paraDataHora(q.fim);
+      if (!inicio || !fim) throw erro(400, "Informe início e fim do período (data e hora válidas).");
+      if (fim <= inicio) throw erro(400, "A devolução precisa ser depois da retirada.");
+      const pecas = saldo(inicio, fim);
       const livre = Object.fromEntries(pecas.map(p => [p.id_peca, p]));
       const kits = [...db.kit].sort((a, b) => a.nome.localeCompare(b.nome)).map(k => {
         const faltam = composicao(k.id_kit)
@@ -395,14 +409,22 @@
     }],
 
     ["POST", /^\/reservas$/, (q, b) => {
-      const { id_cliente, data_festa, retirada, devolucao, kits = [], pecas = [], observacao } = b;
+      const { id_cliente, kits = [], pecas = [], observacao } = b;
       const clienteId = paraIntPositivo(id_cliente);
-      if (!clienteId || !data_festa || !retirada || !devolucao) {
+      if (!clienteId || !b.data_festa || !b.retirada || !b.devolucao) {
         throw erro(400, "Preencha cliente, data da festa, retirada e devolução.");
       }
+      const data_festa = paraData(b.data_festa);
+      const retirada = paraDataHora(b.retirada);
+      const devolucao = paraDataHora(b.devolucao);
+      if (!data_festa || !retirada || !devolucao) throw erro(400, "Data ou horário inválido. Use AAAA-MM-DD e HH:MM.");
+      if (devolucao <= retirada) throw erro(400, "A devolução precisa ser depois da retirada.");
+      if (data_festa < retirada.slice(0, 10) || data_festa > devolucao.slice(0, 10)) {
+        throw erro(400, "A data da festa precisa estar entre a retirada e a devolução.");
+      }
       if (!cliente(clienteId)) throw erro(404, "Cliente não encontrado.");
-      if (String(data_festa) < hoje()) throw erro(400, "A data da festa não pode ser anterior a hoje.");
-      if (String(devolucao) <= String(retirada)) throw erro(400, "A devolução precisa ser depois da retirada.");
+      if (data_festa < hoje()) throw erro(400, "A data da festa não pode ser anterior a hoje.");
+      if (retirada.slice(0, 10) < hoje()) throw erro(400, "A retirada não pode ser marcada para um dia que já passou.");
       const obsLimpa = observacao ? String(observacao).trim() : "";
       if (obsLimpa.length > 500) throw erro(400, "A observação pode ter no máximo 500 caracteres.");
 

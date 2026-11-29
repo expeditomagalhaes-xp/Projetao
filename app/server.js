@@ -65,6 +65,24 @@ const paraIntNaoNegativo = v => {
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
 
+// Datas chegam como texto; normaliza para o formato do MySQL e recusa datas inexistentes
+function dataReal(ano, mes, dia) {
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  return d.getUTCFullYear() === ano && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia;
+}
+
+function paraData(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "").trim());
+  if (!m || !dataReal(+m[1], +m[2], +m[3])) return null;
+  return m[0];
+}
+
+function paraDataHora(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v ?? "").trim());
+  if (!m || !dataReal(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || +(m[6] || 0) > 59) return null;
+  return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || "00"}`;
+}
+
 function aplicarCors(req, res) {
   const origemReq = req.headers.origin;
   const permitidas = process.env.CORS_ORIGIN
@@ -238,10 +256,11 @@ const rotas = [
 
   // Disponibilidade (RF04 / RN01)
   ["GET", /^\/api\/disponibilidade$/, async ({ query }) => {
-    const { inicio, fim } = query;
-    if (!inicio || !fim) throw falha(400, "Informe início e fim do período.");
-    if (String(fim) <= String(inicio)) throw falha(400, "A devolução precisa ser depois da retirada.");
-    const pecas = await saldo(db, String(inicio), String(fim));
+    const inicio = paraDataHora(query.inicio);
+    const fim = paraDataHora(query.fim);
+    if (!inicio || !fim) throw falha(400, "Informe início e fim do período (data e hora válidas).");
+    if (fim <= inicio) throw falha(400, "A devolução precisa ser depois da retirada.");
+    const pecas = await saldo(db, inicio, fim);
     const livre = Object.fromEntries(pecas.map(p => [p.id_peca, p]));
     const [comp] = await db.query(`
       SELECT k.id_kit, k.nome, ik.id_peca, ik.quantidade
@@ -558,13 +577,22 @@ const rotas = [
   }],
 
   ["POST", /^\/api\/reservas$/, async ({ body }) => {
-    const { id_cliente, data_festa, retirada, devolucao, kits = [], pecas = [], observacao } = body;
+    const { id_cliente, kits = [], pecas = [], observacao } = body;
     const clienteId = paraIntPositivo(id_cliente);
-    if (!clienteId || !data_festa || !retirada || !devolucao) {
+    if (!clienteId || !body.data_festa || !body.retirada || !body.devolucao) {
       throw falha(400, "Preencha cliente, data da festa, retirada e devolução.");
     }
-    if (String(devolucao) <= String(retirada)) {
+    const data_festa = paraData(body.data_festa);
+    const retirada = paraDataHora(body.retirada);
+    const devolucao = paraDataHora(body.devolucao);
+    if (!data_festa || !retirada || !devolucao) {
+      throw falha(400, "Data ou horário inválido. Use AAAA-MM-DD e HH:MM.");
+    }
+    if (devolucao <= retirada) {
       throw falha(400, "A devolução precisa ser depois da retirada.");
+    }
+    if (data_festa < retirada.slice(0, 10) || data_festa > devolucao.slice(0, 10)) {
+      throw falha(400, "A data da festa precisa estar entre a retirada e a devolução.");
     }
     if (!Array.isArray(kits) || !Array.isArray(pecas)) {
       throw falha(400, "Formato inválido para kits ou peças.");
@@ -586,8 +614,11 @@ const rotas = [
       const [[cli]] = await conn.query("SELECT id_cliente FROM cliente WHERE id_cliente = ?", [clienteId]);
       if (!cli) throw falha(404, "Cliente não encontrado.");
       const [[{ hoje }]] = await conn.query("SELECT CURDATE() AS hoje");
-      if (String(data_festa) < String(hoje)) {
+      if (data_festa < String(hoje)) {
         throw falha(400, "A data da festa não pode ser anterior a hoje.");
+      }
+      if (retirada.slice(0, 10) < String(hoje)) {
+        throw falha(400, "A retirada não pode ser marcada para um dia que já passou.");
       }
 
       // RN02: desmembra os kits nas peças, guardando o kit de origem
@@ -621,7 +652,7 @@ const rotas = [
       }
 
       // RF04 / RN01: confere a disponibilidade de tudo antes de gravar
-      const livres = Object.fromEntries((await saldo(conn, String(retirada), String(devolucao))).map(p => [p.id_peca, p]));
+      const livres = Object.fromEntries((await saldo(conn, retirada, devolucao)).map(p => [p.id_peca, p]));
       const precisa = {};
       itens.forEach(i => { precisa[i.id_peca] = (precisa[i.id_peca] || 0) + i.quantidade; });
       const faltam = Object.entries(precisa)
