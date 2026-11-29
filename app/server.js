@@ -65,6 +65,24 @@ const paraIntNaoNegativo = v => {
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
 
+// Datas chegam como texto; normaliza para o formato do MySQL e recusa datas inexistentes
+function dataReal(ano, mes, dia) {
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  return d.getUTCFullYear() === ano && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia;
+}
+
+function paraData(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "").trim());
+  if (!m || !dataReal(+m[1], +m[2], +m[3])) return null;
+  return m[0];
+}
+
+function paraDataHora(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v ?? "").trim());
+  if (!m || !dataReal(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || +(m[6] || 0) > 59) return null;
+  return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || "00"}`;
+}
+
 function aplicarCors(req, res) {
   const origemReq = req.headers.origin;
   const permitidas = process.env.CORS_ORIGIN
@@ -108,7 +126,11 @@ function lerJson(req) {
       if (!chunks.length) return resolve({});
       try {
         const texto = Buffer.concat(chunks).toString("utf8").trim();
-        resolve(texto ? JSON.parse(texto) : {});
+        const dados = texto ? JSON.parse(texto) : {};
+        if (dados === null || typeof dados !== "object" || Array.isArray(dados)) {
+          return reject(falha(400, "O corpo da requisição precisa ser um objeto JSON."));
+        }
+        resolve(dados);
       } catch {
         reject(falha(400, "JSON inválido no corpo da requisição."));
       }
@@ -168,10 +190,43 @@ function traduzirErroSql(err) {
   if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") return falha(400, "Os dados informados violam uma regra de validação.");
   if (err.code === "ER_NO_REFERENCED_ROW_2") return falha(400, "Registro relacionado não encontrado.");
   if (err.code === "ER_DATA_TOO_LONG") return falha(400, "Um dos campos excedeu o tamanho máximo permitido.");
-  if (err.code === "ECONNREFUSED" || err.code === "ER_ACCESS_DENIED_ERROR") {
+  if (err.code === "ER_TRUNCATED_WRONG_VALUE" || err.code === "ER_WRONG_VALUE") {
+    return falha(400, "Um dos valores informados está em formato inválido.");
+  }
+  if (["ECONNREFUSED", "ER_ACCESS_DENIED_ERROR", "ER_ACCESS_DENIED_NO_PASSWORD_ERROR", "ER_BAD_DB_ERROR"].includes(err.code)) {
     return falha(503, "Não foi possível conectar ao banco de dados MySQL.");
   }
   return err;
+}
+
+// Telefone comparado só pelos dígitos: "(81) 99812-4501" e "81998124501" são o mesmo número
+const digitos = v => String(v || "").replace(/\D/g, "");
+
+async function telefoneEmUso(telefone, ignorarId = 0) {
+  const [rows] = await db.query(
+    "SELECT nome FROM cliente WHERE REGEXP_REPLACE(telefone, '[^0-9]', '') = ? AND id_cliente <> ? LIMIT 1",
+    [digitos(telefone), ignorarId]
+  );
+  return rows[0]?.nome || null;
+}
+
+// Maior quantidade da peça comprometida ao mesmo tempo em reservas ativas.
+// O pico sempre acontece no início de alguma reserva, então basta somar, para
+// cada reserva, as que estão em andamento no instante da sua retirada.
+async function picoReservado(id_peca) {
+  const [[r]] = await db.query(`
+    SELECT COALESCE(MAX(t.total), 0) AS pico FROM (
+      SELECT r1.id_reserva, SUM(ir2.quantidade) AS total
+      FROM reserva r1
+      JOIN reserva r2 ON r2.status IN ('RESERVADA','RETIRADA')
+                     AND r2.data_hora_retirada <= r1.data_hora_retirada
+                     AND r2.data_hora_devolucao > r1.data_hora_retirada
+      JOIN item_reserva ir2 ON ir2.id_reserva = r2.id_reserva AND ir2.id_peca = ?
+      WHERE r1.status IN ('RESERVADA','RETIRADA')
+        AND EXISTS (SELECT 1 FROM item_reserva ir1 WHERE ir1.id_reserva = r1.id_reserva AND ir1.id_peca = ?)
+      GROUP BY r1.id_reserva
+    ) AS t`, [id_peca, id_peca]);
+  return Number(r.pico);
 }
 
 // ---------------------------------------------------------------------
@@ -238,10 +293,11 @@ const rotas = [
 
   // Disponibilidade (RF04 / RN01)
   ["GET", /^\/api\/disponibilidade$/, async ({ query }) => {
-    const { inicio, fim } = query;
-    if (!inicio || !fim) throw falha(400, "Informe início e fim do período.");
-    if (String(fim) <= String(inicio)) throw falha(400, "A devolução precisa ser depois da retirada.");
-    const pecas = await saldo(db, String(inicio), String(fim));
+    const inicio = paraDataHora(query.inicio);
+    const fim = paraDataHora(query.fim);
+    if (!inicio || !fim) throw falha(400, "Informe início e fim do período (data e hora válidas).");
+    if (fim <= inicio) throw falha(400, "A devolução precisa ser depois da retirada.");
+    const pecas = await saldo(db, inicio, fim);
     const livre = Object.fromEntries(pecas.map(p => [p.id_peca, p]));
     const [comp] = await db.query(`
       SELECT k.id_kit, k.nome, ik.id_peca, ik.quantidade
@@ -311,6 +367,9 @@ const rotas = [
     const telefone = String(body.telefone || "").trim();
     const instagram = String(body.instagram || "").trim() || null;
     if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
+    if (digitos(telefone).length < 8) throw falha(400, "Informe um telefone válido, com DDD.");
+    const dono = await telefoneEmUso(telefone);
+    if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
     try {
       const [r] = await db.query(
         "INSERT INTO cliente (nome, telefone, instagram) VALUES (?, ?, ?)",
@@ -330,6 +389,9 @@ const rotas = [
     const telefone = String(body.telefone || "").trim();
     const instagram = String(body.instagram || "").trim() || null;
     if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
+    if (digitos(telefone).length < 8) throw falha(400, "Informe um telefone válido, com DDD.");
+    const dono = await telefoneEmUso(telefone, id);
+    if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
     try {
       const [r] = await db.query(
         "UPDATE cliente SET nome = ?, telefone = ?, instagram = ? WHERE id_cliente = ?",
@@ -381,6 +443,14 @@ const rotas = [
     const descricao = String(body.descricao || "").trim();
     const qtd = paraIntNaoNegativo(body.quantidade_estoque);
     if (!descricao || qtd === null) throw falha(400, "Informe descrição e estoque inteiro (0 ou mais).");
+    // RN01: o estoque não pode ficar menor do que o já comprometido em reservas ativas
+    // somado ao que está preso em ocorrências em aberto
+    const pico = await picoReservado(id);
+    const [[oc]] = await db.query("SELECT COALESCE(SUM(quantidade), 0) AS q FROM ocorrencia WHERE id_peca = ? AND resolvida = FALSE", [id]);
+    const minimo = pico + Number(oc.q);
+    if (qtd < minimo) {
+      throw falha(409, `O estoque não pode ficar abaixo de ${minimo}: há ${pico} em reservas ativas no mesmo período e ${Number(oc.q)} em ocorrências em aberto.`);
+    }
     try {
       const [r] = await db.query(
         "UPDATE peca SET descricao = ?, quantidade_estoque = ? WHERE id_peca = ?",
@@ -558,13 +628,22 @@ const rotas = [
   }],
 
   ["POST", /^\/api\/reservas$/, async ({ body }) => {
-    const { id_cliente, data_festa, retirada, devolucao, kits = [], pecas = [], observacao } = body;
+    const { id_cliente, kits = [], pecas = [], observacao } = body;
     const clienteId = paraIntPositivo(id_cliente);
-    if (!clienteId || !data_festa || !retirada || !devolucao) {
+    if (!clienteId || !body.data_festa || !body.retirada || !body.devolucao) {
       throw falha(400, "Preencha cliente, data da festa, retirada e devolução.");
     }
-    if (String(devolucao) <= String(retirada)) {
+    const data_festa = paraData(body.data_festa);
+    const retirada = paraDataHora(body.retirada);
+    const devolucao = paraDataHora(body.devolucao);
+    if (!data_festa || !retirada || !devolucao) {
+      throw falha(400, "Data ou horário inválido. Use AAAA-MM-DD e HH:MM.");
+    }
+    if (devolucao <= retirada) {
       throw falha(400, "A devolução precisa ser depois da retirada.");
+    }
+    if (data_festa < retirada.slice(0, 10) || data_festa > devolucao.slice(0, 10)) {
+      throw falha(400, "A data da festa precisa estar entre a retirada e a devolução.");
     }
     if (!Array.isArray(kits) || !Array.isArray(pecas)) {
       throw falha(400, "Formato inválido para kits ou peças.");
@@ -576,13 +655,21 @@ const rotas = [
 
     const conn = await db.getConnection();
     try {
+      // READ COMMITTED: depois do FOR UPDATE nas peças, o cálculo do saldo enxerga as
+      // reservas que outra transação acabou de confirmar. No REPEATABLE READ (padrão do
+      // InnoDB) a leitura usaria a "foto" tirada no primeiro SELECT e duas reservas
+      // simultâneas poderiam levar a mesma última unidade (RN01).
+      await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await conn.beginTransaction();
 
       const [[cli]] = await conn.query("SELECT id_cliente FROM cliente WHERE id_cliente = ?", [clienteId]);
       if (!cli) throw falha(404, "Cliente não encontrado.");
       const [[{ hoje }]] = await conn.query("SELECT CURDATE() AS hoje");
-      if (String(data_festa) < String(hoje)) {
+      if (data_festa < String(hoje)) {
         throw falha(400, "A data da festa não pode ser anterior a hoje.");
+      }
+      if (retirada.slice(0, 10) < String(hoje)) {
+        throw falha(400, "A retirada não pode ser marcada para um dia que já passou.");
       }
 
       // RN02: desmembra os kits nas peças, guardando o kit de origem
@@ -616,7 +703,7 @@ const rotas = [
       }
 
       // RF04 / RN01: confere a disponibilidade de tudo antes de gravar
-      const livres = Object.fromEntries((await saldo(conn, String(retirada), String(devolucao))).map(p => [p.id_peca, p]));
+      const livres = Object.fromEntries((await saldo(conn, retirada, devolucao)).map(p => [p.id_peca, p]));
       const precisa = {};
       itens.forEach(i => { precisa[i.id_peca] = (precisa[i.id_peca] || 0) + i.quantidade; });
       const faltam = Object.entries(precisa)
@@ -660,8 +747,15 @@ const rotas = [
     if (!MOMENTOS_VALIDOS.has(momento)) throw falha(400, "Momento inválido. Use ATENDIMENTO, RETIRADA ou DEVOLUCAO.");
     if (!texto) throw falha(400, "Escreva a observação.");
     if (texto.length > 500) throw falha(400, "A observação pode ter no máximo 500 caracteres.");
-    const [[existe]] = await db.query("SELECT id_reserva FROM reserva WHERE id_reserva = ?", [id]);
+    const [[existe]] = await db.query("SELECT status FROM reserva WHERE id_reserva = ?", [id]);
     if (!existe) throw falha(404, "Reserva não encontrada.");
+    // RF06: a observação da retirada ou da devolução só existe depois desse momento (RN03)
+    if (momento === "RETIRADA" && existe.status === "RESERVADA") {
+      throw falha(409, "A retirada ainda não aconteceu; use o momento Atendimento.");
+    }
+    if (momento === "DEVOLUCAO" && ["RESERVADA", "RETIRADA"].includes(existe.status)) {
+      throw falha(409, "A devolução ainda não aconteceu; use outro momento.");
+    }
     await db.query("INSERT INTO observacao (id_reserva, momento, texto) VALUES (?, ?, ?)", [id, momento, texto]);
     return { status: 201, data: { ok: true } };
   }],
@@ -807,7 +901,11 @@ const rotas = [
       if (forma === "CONSERTADA" && o.tipo !== "QUEBRADA") {
         throw falha(400, "Só peça quebrada pode ser consertada; peça que faltou precisa ser reposta.");
       }
-      await conn.query("UPDATE ocorrencia SET resolvida = TRUE, data_resolucao = CURDATE() WHERE id_ocorrencia = ?", [id]);
+      // RF14 / RF15: guarda como a ocorrência foi encerrada (consertada ou reposta)
+      await conn.query(
+        "UPDATE ocorrencia SET resolvida = TRUE, data_resolucao = CURDATE(), forma_resolucao = ? WHERE id_ocorrencia = ?",
+        [forma, id]
+      );
       await conn.commit();
       return { status: 200, data: { ok: true } };
     } catch (e) {

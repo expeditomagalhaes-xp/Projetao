@@ -115,15 +115,18 @@ CREATE TABLE ocorrencia (
   data_registro    DATE           NOT NULL,
   resolvida        BOOLEAN        NOT NULL DEFAULT FALSE,
   data_resolucao   DATE           NULL,
+  forma_resolucao  ENUM('CONSERTADA','REPOSTA') NULL,   -- RF14 / RF15
   CONSTRAINT pk_ocorrencia PRIMARY KEY (id_ocorrencia),
   CONSTRAINT fk_ocorrencia_reserva FOREIGN KEY (id_reserva) REFERENCES reserva (id_reserva) ON DELETE CASCADE,
   CONSTRAINT fk_ocorrencia_peca    FOREIGN KEY (id_peca)    REFERENCES peca (id_peca)       ON DELETE RESTRICT,
   CONSTRAINT ck_ocorrencia_qtd   CHECK (quantidade > 0),
   CONSTRAINT ck_ocorrencia_valor CHECK (valor_informado >= 0),
-  -- resolvida e data_resolucao andam juntas (RN06)
+  -- resolvida, data_resolucao e forma_resolucao andam juntas (RN06)
   CONSTRAINT ck_ocorrencia_resolucao CHECK (
-    (resolvida = FALSE AND data_resolucao IS NULL) OR
-    (resolvida = TRUE  AND data_resolucao IS NOT NULL))
+    (resolvida = FALSE AND data_resolucao IS NULL     AND forma_resolucao IS NULL) OR
+    (resolvida = TRUE  AND data_resolucao IS NOT NULL AND forma_resolucao IS NOT NULL)),
+  -- RN06: só peça quebrada pode ser consertada; a que faltou só pode ser reposta
+  CONSTRAINT ck_ocorrencia_forma CHECK (forma_resolucao IS NULL OR forma_resolucao = 'REPOSTA' OR tipo = 'QUEBRADA')
 );
 
 -- ---------------------------------------------------------------------
