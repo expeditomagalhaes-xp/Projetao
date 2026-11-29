@@ -131,3 +131,7 @@ dl.info dd { margin: 0; font-weight: 500; }
   main { padding: 16px 12px 60px; }
 }
 .grade .tag { white-space: normal; }
+.banner-demo {
+  background: #fff7ed; color: #7c2d12; border-bottom: 1px solid #fed7aa;
+  padding: 8px 16px; font-size: .88rem; display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap;
+}

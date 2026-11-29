@@ -44,6 +44,10 @@ Se o seu MySQL tiver senha no usuário root, informe antes de iniciar:
 
 Também dá para mudar `DB_USER`, `DB_HOST`, `DB_PORT` e `DB_NAME` do mesmo jeito, ou editar os valores padrão no início do `server.js`.
 
+### Modo demonstração (sem banco)
+
+O front também roda sozinho, sem Node e sem MySQL: abra `app/public/index.html` direto no navegador (ou acrescente `?demo` no endereço). O `demo.js` simula a API com os mesmos dados do `02_dml.sql` e guarda as alterações só naquele navegador. Esse modo liga sozinho quando o site está no GitHub Pages.
+
 ## 3. Roteiro sugerido para a demonstração
 
 1. **Início**: resumo por status, próximas retiradas e devoluções esperadas.

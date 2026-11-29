@@ -39,6 +39,12 @@
   </div>
   <div class="aviso" id="aviso" hidden></div>
 
+  <script src="demo.js"></script>
+  <script>
+    // Sem back-end (GitHub Pages, arquivo aberto direto ou ?demo): usa o modo demonstração
+    window.MODO_DEMO = location.hostname.endsWith("github.io") || location.protocol === "file:" ||
+      new URLSearchParams(location.search).has("demo");
+  </script>
   <script src="app.js"></script>
 </body>
 </html>

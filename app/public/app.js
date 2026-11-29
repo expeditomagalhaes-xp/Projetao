@@ -12,6 +12,10 @@ const CONDICOES_PADRAO = "Peças devolvidas quebradas ou faltando serão cobrada
 
 // ---------- utilidades ----------
 async function api(caminho, opcoes = {}) {
+  if (window.MODO_DEMO) {
+    try { return await window.demoApi(caminho, opcoes); }
+    catch (e) { throw new Error(e.message); }
+  }
   const resp = await fetch("/api" + caminho, {
     headers: { "Content-Type": "application/json" },
     ...opcoes,
@@ -184,7 +188,14 @@ async function detalheReserva(id) {
         quantidade: Number(tr.querySelector(".qtd").value), valor: Number(tr.querySelector(".valor").value) }));
     try {
       const resp = await api(`/reservas/${id}/devolucao`, { method: "POST", body: { ocorrencias, observacao: e.target.observacao.value } });
-      avisar("Devolução registrada: " + STATUS_NOME[resp.status], "ok"); detalheReserva(id); navegar();
+      avisar("Devolução registrada: " + STATUS_NOME[resp.status], "ok"); detalheReserva(id); if (window.MODO_DEMO) {
+  const b = document.createElement("div");
+  b.className = "banner-demo";
+  b.innerHTML = 'Modo demonstração: os dados ficam só neste navegador. <button class="btn sec pequeno" id="resetDemo">Restaurar dados de exemplo</button>';
+  document.body.insertBefore(b, document.querySelector("main"));
+  $("#resetDemo").onclick = () => { window.demoReset(); avisar("Dados de exemplo restaurados.", "ok"); navegar(); };
+}
+navegar();
     } catch (err) { avisar(err.message, "erro"); }
   });
 }
@@ -196,6 +207,7 @@ function pecasDaLista(itens) {
 }
 function imprimirLista(r, itens) {
   const w = window.open("", "_blank");
+  if (!w) return avisar("Não foi possível abrir a janela de impressão neste navegador.", "erro");
   w.document.write(`<title>Lista da reserva ${r.id_reserva}</title><body style="font-family:sans-serif">
     <h2>Lista de reserva nº ${r.id_reserva}</h2><p>${esc(r.cliente)} · retirada ${dataHora(r.data_hora_retirada)} · devolução ${dataHora(r.data_hora_devolucao)}</p>
     <table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>Peça</th><th>Origem</th><th>Qtd</th><th>Saída ✓</th><th>Devolução ✓</th></tr>
@@ -415,4 +427,11 @@ async function kits() {
   };
 }
 
+if (window.MODO_DEMO) {
+  const b = document.createElement("div");
+  b.className = "banner-demo";
+  b.innerHTML = 'Modo demonstração: os dados ficam só neste navegador. <button class="btn sec pequeno" id="resetDemo">Restaurar dados de exemplo</button>';
+  document.body.insertBefore(b, document.querySelector("main"));
+  $("#resetDemo").onclick = () => { window.demoReset(); avisar("Dados de exemplo restaurados.", "ok"); navegar(); };
+}
 navegar();
