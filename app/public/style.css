@@ -887,11 +887,10 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 .devolve { padding: 14px 0; border-bottom: 1px solid var(--linha); }
 .devolve:last-child { border-bottom: 0; }
 .devolve .topo {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
 }
 .seg {
   display: inline-flex;
