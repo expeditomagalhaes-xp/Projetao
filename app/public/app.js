@@ -1569,6 +1569,8 @@ async function disponibilidade() {
     </div>
     <div id="resDisp"></div>`;
 
+  let soLivres = false;
+
   const consultar = async () => {
     const ini = `${$("#dI").value} ${$("#hI").value}:00`;
     const fim = `${$("#dF").value} ${$("#hF").value}:00`;
@@ -1587,25 +1589,47 @@ async function disponibilidade() {
           </div>`).join("")}</div>
       </div>
       <div class="secao">
-        <div class="secao-topo"><h2>Peças</h2></div>
+        <div class="secao-topo">
+          <h2>Peças</h2>
+          <button type="button" class="link" id="toggleDispLivres">${soLivres ? "Mostrar todas" : "Mostrar só livres"}</button>
+        </div>
         <p class="legenda">
           <span><i style="background:var(--ok)"></i>Livre</span>
           <span><i style="background:#6b8fd4"></i>Reservada no período</span>
           <span><i style="background:var(--erro)"></i>Em ocorrência</span>
         </p>
-        <div class="cartao" style="margin-top:8px">${d.pecas.map(p => `
+        <div class="cartao" id="dispPecas" style="margin-top:8px"></div>
+      </div>`;
+
+    const desenharPecas = () => {
+      const lista = soLivres ? d.pecas.filter(p => p.livre > 0) : d.pecas;
+      $("#dispPecas").innerHTML = lista.length ? lista.map(p => {
+        const detalhes = [];
+        if (p.livre <= 0) detalhes.push('<span style="color:var(--erro)">Sem saldo no período</span>');
+        if (p.reservada > 0) detalhes.push(`${plural(p.reservada, "reservada", "reservadas")}`);
+        if (p.em_ocorrencia > 0) detalhes.push(`${p.em_ocorrencia} em ocorrência`);
+        return `
           <div class="item" style="grid-template-columns:1fr">
-            <div style="display:flex;justify-content:space-between;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
               <h4>${esc(p.descricao)}</h4>
               <b style="color:${p.livre <= 0 ? "var(--erro)" : p.livre === 1 ? "var(--aviso)" : "var(--ok)"}">${Math.max(0, p.livre)} de ${p.estoque}</b>
             </div>
+            ${detalhes.length ? `<p>${detalhes.join(" · ")}</p>` : ""}
             <div class="medidor">
               <i class="m-livre" style="width:${(100 * Math.max(0, p.livre)) / Math.max(1, p.estoque)}%"></i>
               <i class="m-res" style="width:${(100 * p.reservada) / Math.max(1, p.estoque)}%"></i>
               <i class="m-oc" style="width:${(100 * p.em_ocorrencia) / Math.max(1, p.estoque)}%"></i>
             </div>
-          </div>`).join("")}</div>
-      </div>`;
+          </div>`;
+      }).join("") : '<p class="dica">Nenhuma peça livre neste período.</p>';
+    };
+
+    $("#toggleDispLivres").onclick = () => {
+      soLivres = !soLivres;
+      $("#toggleDispLivres").textContent = soLivres ? "Mostrar todas" : "Mostrar só livres";
+      desenharPecas();
+    };
+    desenharPecas();
   };
 
   $("#consultar").onclick = consultar;
