@@ -200,6 +200,21 @@
   const peca = id => db.peca.find(p => p.id_peca === id);
   const kit = id => db.kit.find(k => k.id_kit === id);
 
+  const digitos = v => String(v || "").replace(/\D/g, "");
+
+  // Maior quantidade da peça comprometida ao mesmo tempo em reservas ativas
+  function picoReservado(id_peca) {
+    const ativas = db.reserva.filter(r => ["RESERVADA", "RETIRADA"].includes(r.status));
+    const qtd = r => db.item_reserva.filter(ir => ir.id_reserva === r.id_reserva && ir.id_peca === id_peca).reduce((s, ir) => s + ir.quantidade, 0);
+    let pico = 0;
+    for (const r1 of ativas.filter(r => qtd(r) > 0)) {
+      const t = ativas.filter(r2 => r2.data_hora_retirada <= r1.data_hora_retirada && r2.data_hora_devolucao > r1.data_hora_retirada)
+        .reduce((s, r2) => s + qtd(r2), 0);
+      pico = Math.max(pico, t);
+    }
+    return pico;
+  }
+
   function emOcorrencia(id_peca) {
     return db.ocorrencia.filter(o => o.id_peca === id_peca && !o.resolvida).reduce((s, o) => s + o.quantidade, 0);
   }
@@ -285,7 +300,9 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (db.cliente.some(c => c.telefone === telefone)) throw erro(409, "Já existe cliente com esse telefone.");
+      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone));
+      if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       const id = novoId("cliente", "id_cliente");
       db.cliente.push({ id_cliente: id, nome, telefone, instagram });
       return { id_cliente: id };
@@ -298,7 +315,9 @@
       const telefone = String(b.telefone || "").trim();
       const instagram = String(b.instagram || "").trim() || null;
       if (!nome || !telefone) throw erro(400, "Nome e telefone são obrigatórios.");
-      if (db.cliente.some(c => c.telefone === telefone && c.id_cliente !== id)) throw erro(409, "Já existe cliente com esse telefone.");
+      if (digitos(telefone).length < 8) throw erro(400, "Informe um telefone válido, com DDD.");
+      const dono = db.cliente.find(c => digitos(c.telefone) === digitos(telefone) && c.id_cliente !== id);
+      if (dono) throw erro(409, `Já existe cliente com esse telefone (${dono.nome}).`);
       Object.assign(alvo, { nome, telefone, instagram });
       return { ok: true };
     }],
@@ -324,6 +343,10 @@
       if (!descricao || qtd === null) throw erro(400, "Informe descrição e estoque inteiro (0 ou mais).");
       if (db.peca.some(p => p.descricao.toLowerCase() === descricao.toLowerCase() && p.id_peca !== id)) {
         throw erro(409, "Já existe peça com essa descrição.");
+      }
+      const pico = picoReservado(id), emOc = emOcorrencia(id), minimo = pico + emOc;
+      if (qtd < minimo) {
+        throw erro(409, `O estoque não pode ficar abaixo de ${minimo}: há ${pico} em reservas ativas no mesmo período e ${emOc} em ocorrências em aberto.`);
       }
       Object.assign(alvo, { descricao, quantidade_estoque: qtd });
       return { ok: true };
@@ -471,10 +494,13 @@
     }],
 
     ["POST", /^\/reservas\/(\d+)\/observacoes$/, (q, b, id) => {
-      if (!db.reserva.some(x => x.id_reserva === id)) throw erro(404, "Reserva não encontrada.");
+      const res = db.reserva.find(x => x.id_reserva === id);
+      if (!res) throw erro(404, "Reserva não encontrada.");
       const momento = String(b.momento || "").trim();
       const texto = String(b.texto || "").trim();
       if (!MOMENTOS_VALIDOS.has(momento)) throw erro(400, "Momento inválido.");
+      if (momento === "RETIRADA" && res.status === "RESERVADA") throw erro(409, "A retirada ainda não aconteceu; use o momento Atendimento.");
+      if (momento === "DEVOLUCAO" && ["RESERVADA", "RETIRADA"].includes(res.status)) throw erro(409, "A devolução ainda não aconteceu; use outro momento.");
       if (!texto) throw erro(400, "Escreva a observação.");
       if (texto.length > 500) throw erro(400, "A observação pode ter no máximo 500 caracteres.");
       db.observacao.push({ id_observacao: novoId("observacao", "id_observacao"), id_reserva: id, data_hora: agora(), momento, texto });

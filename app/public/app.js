@@ -460,6 +460,10 @@ async function detalheReserva(id) {
   d.itens.forEach(i => (grupos[i.origem] ??= []).push(i));
   const total = d.itens.reduce((s, i) => s + i.quantidade, 0);
   const momentoPadrao = r.status === "RESERVADA" ? "ATENDIMENTO" : r.status === "RETIRADA" ? "RETIRADA" : "DEVOLUCAO";
+  // RF06/RN03: retirada e devolução só podem ser anotadas depois que aconteceram
+  const momentoPermitido = m => m === "ATENDIMENTO"
+    || (m === "RETIRADA" && r.status !== "RESERVADA")
+    || (m === "DEVOLUCAO" && r.status.startsWith("DEVOLVIDA"));
 
   tela.innerHTML = `
     <div class="detalhe-grid">
@@ -562,7 +566,7 @@ async function detalheReserva(id) {
     <div class="campo">
       <span class="rotulo">Momento</span>
       <div class="seg" role="group">${Object.entries(MOMENTO).map(([k, v]) =>
-        `<button type="button" data-m="${k}" aria-pressed="${k === momentoPadrao}">${v}</button>`).join("")}</div>
+        `<button type="button" data-m="${k}" aria-pressed="${k === momentoPadrao}"${momentoPermitido(k) ? "" : " disabled"}>${v}</button>`).join("")}</div>
     </div>
     <div class="campo">
       <label for="txtObs">Observação</label>

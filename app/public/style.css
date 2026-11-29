@@ -915,6 +915,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   color: var(--verde-2);
 }
 .seg button.ruim[aria-pressed="true"] { color: var(--erro); }
+.seg button[disabled] { color: #b8c4c0; cursor: not-allowed; }
 
 .problema {
   margin-top: 12px;
