@@ -190,6 +190,8 @@ main {
   padding: 16px 16px calc(var(--abas) + 104px + var(--seguro-baixo));
   outline: none;
 }
+/* main recebe foco por script a cada troca de tela (leitor de tela); não precisa de contorno visível */
+#tela:focus, #tela:focus-visible { outline: none; }
 
 .secao { margin-top: 22px; }
 .secao:first-child { margin-top: 0; }
@@ -885,11 +887,10 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 .devolve { padding: 14px 0; border-bottom: 1px solid var(--linha); }
 .devolve:last-child { border-bottom: 0; }
 .devolve .topo {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
 }
 .seg {
   display: inline-flex;
@@ -944,6 +945,12 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 /* ---------- Detalhe e Métricas ---------- */
 .detalhe-grid { display: flex; flex-direction: column; gap: 18px; }
 .detalhe-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* No celular as duas colunas viram uma lista só: a lista de reserva (usada na
+   separação e na conferência) vem antes das observações. */
+@media (max-width: 899px) {
+  .detalhe-col { display: contents; }
+  .detalhe-grid .bloco-obs { order: 1; }
+}
 
 .info {
   display: grid;

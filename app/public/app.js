@@ -499,7 +499,7 @@ async function detalheReserva(id) {
           </div>
         </div>` : ""}
 
-        <div class="secao" style="margin-top:0">
+        <div class="secao bloco-obs" style="margin-top:0">
           <div class="secao-topo"><h2>Observações</h2></div>
           <div class="cartao">
             ${d.observacoes.length ? d.observacoes.map(o => `
