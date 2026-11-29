@@ -104,8 +104,14 @@ app.post("/api/clientes", rota(async (req, res) => {
 }));
 app.put("/api/clientes/:id", rota(async (req, res) => {
   const { nome, telefone, instagram } = req.body;
-  await db.query("UPDATE cliente SET nome = ?, telefone = ?, instagram = ? WHERE id_cliente = ?",
-    [nome, telefone, instagram || null, req.params.id]);
+  if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
+  try {
+    await db.query("UPDATE cliente SET nome = ?, telefone = ?, instagram = ? WHERE id_cliente = ?",
+      [nome, telefone, instagram || null, req.params.id]);
+  } catch (e) {
+    if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe cliente com esse telefone.");
+    throw e;
+  }
   res.json({ ok: true });
 }));
 
@@ -121,11 +127,17 @@ app.get("/api/pecas", rota(async (req, res) => {
 app.post("/api/pecas", rota(async (req, res) => {
   const { descricao, quantidade_estoque } = req.body;
   if (!descricao || !(quantidade_estoque >= 0)) throw falha(400, "Informe descrição e estoque (0 ou mais).");
-  const [r] = await db.query("INSERT INTO peca (descricao, quantidade_estoque) VALUES (?, ?)", [descricao, quantidade_estoque]);
-  res.status(201).json({ id_peca: r.insertId });
+  try {
+    const [r] = await db.query("INSERT INTO peca (descricao, quantidade_estoque) VALUES (?, ?)", [descricao, quantidade_estoque]);
+    res.status(201).json({ id_peca: r.insertId });
+  } catch (e) {
+    if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe peça com essa descrição.");
+    throw e;
+  }
 }));
 app.put("/api/pecas/:id", rota(async (req, res) => {
   const { descricao, quantidade_estoque } = req.body;
+  if (!descricao || !(quantidade_estoque >= 0)) throw falha(400, "Informe descrição e estoque (0 ou mais).");
   await db.query("UPDATE peca SET descricao = ?, quantidade_estoque = ? WHERE id_peca = ?", [descricao, quantidade_estoque, req.params.id]);
   res.json({ ok: true });
 }));
@@ -148,6 +160,8 @@ app.post("/api/kits", rota(async (req, res) => {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+    const [dup] = await conn.query("SELECT 1 FROM kit WHERE nome = ?", [nome]);
+    if (dup.length) throw falha(409, "Já existe kit com esse nome.");
     const [k] = await conn.query("INSERT INTO kit (nome) VALUES (?)", [nome]);
     for (const p of pecas) await conn.query("INSERT INTO item_kit (id_kit, id_peca, quantidade) VALUES (?, ?, ?)", [k.insertId, p.id_peca, p.quantidade]);
     await conn.commit();
@@ -155,18 +169,40 @@ app.post("/api/kits", rota(async (req, res) => {
   } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
 }));
 
+// RF03: alterar kit (nome e composição). RN02: reservas já feitas não mudam,
+// porque guardam as peças em item_reserva.
+app.put("/api/kits/:id", rota(async (req, res) => {
+  const { nome, pecas } = req.body;
+  if (!nome || !pecas?.length) throw falha(400, "Informe o nome e ao menos uma peça.");
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query("UPDATE kit SET nome = ? WHERE id_kit = ?", [nome, req.params.id]);
+    await conn.query("DELETE FROM item_kit WHERE id_kit = ?", [req.params.id]);
+    for (const p of pecas) await conn.query("INSERT INTO item_kit (id_kit, id_peca, quantidade) VALUES (?, ?, ?)", [req.params.id, p.id_peca, p.quantidade]);
+    await conn.commit();
+    res.json({ ok: true });
+  } catch (e) {
+    await conn.rollback();
+    if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe kit com esse nome.");
+    throw e;
+  } finally { conn.release(); }
+}));
+
 // ---------------------------------------------------------------------
 // Reservas (RF05, RF07, RF08)
 // ---------------------------------------------------------------------
 app.get("/api/reservas", rota(async (req, res) => {
-  const { status, cliente, inicio, fim } = req.query;
+  const { status, cliente, inicio, fim, id_cliente } = req.query;
   const where = [], args = [];
   if (status) { where.push("r.status = ?"); args.push(status); }
+  if (id_cliente) { where.push("r.id_cliente = ?"); args.push(id_cliente); }
   if (cliente) { where.push("c.nome LIKE ?"); args.push(`%${cliente}%`); }
   if (inicio) { where.push("r.data_festa >= ?"); args.push(inicio); }
   if (fim) { where.push("r.data_festa <= ?"); args.push(fim); }
   const [rows] = await db.query(`
-    SELECT r.*, c.nome AS cliente,
+    SELECT r.*, c.nome AS cliente, c.telefone,
+           (SELECT COALESCE(SUM(ir.quantidade), 0) FROM item_reserva ir WHERE ir.id_reserva = r.id_reserva) AS total_pecas,
            (SELECT GROUP_CONCAT(DISTINCT k.nome SEPARATOR ', ') FROM item_reserva ir JOIN kit k ON k.id_kit = ir.id_kit
             WHERE ir.id_reserva = r.id_reserva) AS kits,
            (SELECT COUNT(*) FROM item_reserva ir WHERE ir.id_reserva = r.id_reserva AND ir.id_kit IS NULL) AS avulsas

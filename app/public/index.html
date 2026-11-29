@@ -2,42 +2,52 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pegue e Monte · Reservas</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5f58">
+  <title>Pegue e Monte</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topo">
-    <div class="marca">
-      <span class="logo">PM</span>
-      <div>
-        <strong>Pegue e Monte</strong>
-        <small>Controle de reservas</small>
+  <div class="app">
+    <header class="barra" id="barra">
+      <button class="icone-btn" id="voltar" aria-label="Voltar" hidden>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="barra-titulo">
+        <h1 id="titulo">Pegue e Monte</h1>
+        <p id="subtitulo"></p>
       </div>
-    </div>
-    <button class="menu-btn" id="menuBtn" aria-label="Abrir menu">☰</button>
-  </header>
+      <div id="barraAcao"></div>
+    </header>
 
-  <nav class="menu" id="menu">
-    <a href="#inicio" data-tela="inicio">Início</a>
-    <a href="#reservas" data-tela="reservas">Reservas</a>
-    <a href="#nova" data-tela="nova">Nova reserva</a>
-    <a href="#disponibilidade" data-tela="disponibilidade">Disponibilidade</a>
-    <a href="#ocorrencias" data-tela="ocorrencias">Ocorrências</a>
-    <a href="#clientes" data-tela="clientes">Clientes</a>
-    <a href="#pecas" data-tela="pecas">Peças</a>
-    <a href="#kits" data-tela="kits">Kits</a>
-  </nav>
+    <main id="tela" tabindex="-1"></main>
 
-  <main id="conteudo"></main>
-
-  <div class="modal" id="modal" hidden>
-    <div class="modal-caixa">
-      <button class="fechar" id="fecharModal" aria-label="Fechar">×</button>
-      <div id="modalCorpo"></div>
-    </div>
+    <nav class="abas" id="abas" aria-label="Navegação principal">
+      <a href="#agenda" data-aba="agenda">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        <span>Agenda</span></a>
+      <a href="#reservas" data-aba="reservas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/></svg>
+        <span>Reservas</span></a>
+      <a href="#nova" data-aba="nova" class="aba-nova" aria-label="Nova reserva">
+        <span class="mais-redondo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span>Reservar</span></a>
+      <a href="#ocorrencias" data-aba="ocorrencias">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>
+        <span>Ocorrências</span><b class="contador" id="contOc" hidden></b></a>
+      <a href="#mais" data-aba="mais">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+        <span>Cadastros</span></a>
+    </nav>
   </div>
-  <div class="aviso" id="aviso" hidden></div>
+
+  <div class="folha-fundo" id="folhaFundo" hidden></div>
+  <section class="folha" id="folha" role="dialog" aria-modal="true" aria-labelledby="folhaTitulo" hidden>
+    <div class="folha-pegador"></div>
+    <header class="folha-topo"><h2 id="folhaTitulo"></h2><button class="icone-btn" id="folhaFechar" aria-label="Fechar">✕</button></header>
+    <div class="folha-corpo" id="folhaCorpo"></div>
+  </section>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="demo.js"></script>
   <script>

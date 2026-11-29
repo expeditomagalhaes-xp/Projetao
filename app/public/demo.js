@@ -102,8 +102,17 @@
       b.pecas.forEach(p => db.item_kit.push({ id_kit: id, id_peca: p.id_peca, quantidade: p.quantidade }));
       return { id_kit: id };
     }],
+    ["PUT", /^\/kits\/(\d+)$/, (q, b, id) => {
+      if (!b.nome || !b.pecas?.length) throw erro(400, "Informe o nome e ao menos uma peça.");
+      if (db.kit.some(k => k.nome === b.nome && k.id_kit !== id)) throw erro(409, "Já existe kit com esse nome.");
+      kit(id).nome = b.nome;
+      db.item_kit = db.item_kit.filter(ik => ik.id_kit !== id);
+      b.pecas.forEach(p => db.item_kit.push({ id_kit: id, id_peca: p.id_peca, quantidade: p.quantidade }));
+      return { ok: true };
+    }],
     ["GET", /^\/reservas$/, (q) => db.reserva
       .filter(r => !q.status || r.status === q.status)
+      .filter(r => !q.id_cliente || r.id_cliente === Number(q.id_cliente))
       .filter(r => !q.cliente || cliente(r.id_cliente).nome.toLowerCase().includes(q.cliente.toLowerCase()))
       .filter(r => !q.inicio || r.data_festa >= q.inicio)
       .filter(r => !q.fim || r.data_festa <= q.fim)
@@ -111,7 +120,8 @@
       .map(r => {
         const itens = db.item_reserva.filter(ir => ir.id_reserva === r.id_reserva);
         const kits = [...new Set(itens.filter(i => i.id_kit).map(i => kit(i.id_kit).nome))].join(", ") || null;
-        return { ...r, cliente: cliente(r.id_cliente).nome, kits, avulsas: itens.filter(i => !i.id_kit).length };
+        return { ...r, cliente: cliente(r.id_cliente).nome, telefone: cliente(r.id_cliente).telefone, kits,
+          avulsas: itens.filter(i => !i.id_kit).length, total_pecas: itens.reduce((s, i) => s + i.quantidade, 0) };
       })],
     ["GET", /^\/reservas\/(\d+)$/, (q, b, id) => {
       const r = db.reserva.find(x => x.id_reserva === id);

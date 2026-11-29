@@ -48,6 +48,17 @@ Também dá para mudar `DB_USER`, `DB_HOST`, `DB_PORT` e `DB_NAME` do mesmo jeit
 
 O front também roda sozinho, sem Node e sem MySQL: abra `app/public/index.html` direto no navegador (ou acrescente `?demo` no endereço). O `demo.js` simula a API com os mesmos dados do `02_dml.sql` e guarda as alterações só naquele navegador. Esse modo liga sozinho quando o site está no GitHub Pages.
 
+### Telas (pensadas para o celular)
+
+- **Agenda**: retiradas e devoluções por dia, com atrasadas em destaque.
+- **Reservas**: busca por cliente ou número, filtro por status e período da festa (RF07).
+- **Reservar**: nova reserva em 4 etapas — período, kits e peças com a disponibilidade calculada na hora (RF04, RN01), cliente e revisão (RF05, RN02).
+- **Detalhe da reserva**: status (RN03), contato por WhatsApp, lista de reserva para enviar (RF08), contrato, ocorrências e observações (RF06).
+- **Conferir saída**: checklist peça a peça e contrato obrigatório (RF09, RF10, RN04).
+- **Conferir devolução**: inteira ou com problema, quantidades e valores (RF11, RF12, RN05).
+- **Ocorrências**: em aberto e resolvidas, peça consertada ou reposta (RF13, RF14, RF15, RN06).
+- **Cadastros**: clientes, peças, kits (cadastrar e alterar, RF01–RF03) e disponibilidade.
+
 ## 3. Roteiro sugerido para a demonstração
 
 1. **Início**: resumo por status, próximas retiradas e devoluções esperadas.
