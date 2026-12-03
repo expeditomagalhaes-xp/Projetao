@@ -1,0 +1,15 @@
+{
+  "name": "pegue-e-monte-frontend",
+  "version": "2.0.0",
+  "description": "Front-end MVVM modularizado por feature (HTML, CSS e JS puro sem frameworks)",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {}
+}

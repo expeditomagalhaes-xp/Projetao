@@ -7,7 +7,7 @@
   <meta name="description" content="Pegue e Monte · Controle rápido de reservas, estoque, retiradas, devoluções e ocorrências.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='16'%20fill='%230f5f58'/%3E%3Cpath%20d='M20%2042V22h11c6%200%2010%203.2%2010%208.5S37%2039%2031%2039h-5v3h-6zm6-8.5h4.8c2.6%200%204.2-1.2%204.2-3s-1.6-3-4.2-3H26v6z'%20fill='%23fff'/%3E%3Ccircle%20cx='46'%20cy='42'%20r='6'%20fill='%23f26b1d'/%3E%3C/svg%3E">
   <title>Pegue e Monte · Reservas</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
   <div class="shell">
@@ -125,12 +125,7 @@
   <!-- Toast de feedback -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="demo.js"></script>
-  <script>
-    // Sem back-end (GitHub Pages, arquivo aberto direto ou ?demo): usa o modo demonstração
-    window.MODO_DEMO = location.hostname.endsWith("github.io") || location.protocol === "file:" ||
-      new URLSearchParams(location.search).has("demo");
-  </script>
-  <script src="app.js"></script>
+  <script src="/config.js"></script>
+  <script type="module" src="src/app.js"></script>
 </body>
 </html>
