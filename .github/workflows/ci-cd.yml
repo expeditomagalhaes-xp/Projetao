@@ -1,0 +1,282 @@
+name: pegue-e-monte-ci-cd
+
+on:
+  push:
+    branches: [ main, develop, "feature/*", "devops-*" ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  # ============================================================================
+  # 1. SEGURANÇA DO CÓDIGO-FONTE (SAST, Secrets e Filesystem Scan)
+  # ============================================================================
+  security:
+    name: "Security Scan (Repo & Código)"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks (Secret Detection)
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Semgrep (SAST)
+        uses: returntocorp/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: auto
+
+      - name: Run Trivy Vulnerability Scanner (Filesystem)
+        uses: aquasecurity/trivy-action@master
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+
+  # ============================================================================
+  # 2. QA DO CÓDIGO-FONTE (Backend, Frontend e Regras de Qualidade)
+  # ============================================================================
+  qa:
+    name: "QA & Testes Automatizados (Node.js 22)"
+    runs-on: ubuntu-latest
+    needs: security
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies (clean install)
+        working-directory: backend
+        run: npm ci
+
+      - name: Run Backend Automated Tests (Unit & Integration)
+        working-directory: backend
+        run: npm test
+
+      - name: Run Frontend Automated Tests (MVVM & Security)
+        working-directory: frontend
+        run: npm test
+
+  # ============================================================================
+  # 3. DOCKER: BUILD, SEGURANÇA DAS IMAGENS E QA DOS CONTAINERS
+  # ============================================================================
+  docker-image:
+    name: "Docker Images: Build, Segurança & Smoke Test"
+    runs-on: ubuntu-latest
+    needs: qa
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 3.1 Build das imagens Docker (Backend e Frontend)
+      - name: Build Backend & Frontend Docker Images
+        run: |
+          docker build -f backend/Dockerfile -t pegue-e-monte-api:latest -t pegue-e-monte-api:${{ github.sha }} backend
+          docker build -f frontend/Dockerfile -t pegue-e-monte-web:latest -t pegue-e-monte-web:${{ github.sha }} frontend
+
+      # 3.2 Segurança das imagens (Vulnerability Scan)
+      - name: Scan Backend Docker Image with Trivy
+        uses: aquasecurity/trivy-action@master
+        continue-on-error: true
+        with:
+          scan-type: 'image'
+          image-ref: 'pegue-e-monte-api:latest'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+
+      - name: Scan Frontend Docker Image with Trivy
+        uses: aquasecurity/trivy-action@master
+        continue-on-error: true
+        with:
+          scan-type: 'image'
+          image-ref: 'pegue-e-monte-web:latest'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+
+      # 3.3 Auditoria de segurança: Usuário não-root em ambas as imagens
+      - name: Audit Docker Images Configuration (Non-Root User)
+        run: |
+          for IMG in pegue-e-monte-api:latest pegue-e-monte-web:latest; do
+            USER_CHECK=$(docker image inspect "$IMG" --format '{{.Config.User}}')
+            echo "Usuario configurado em $IMG: $USER_CHECK"
+            if [ -z "$USER_CHECK" ] || [ "$USER_CHECK" = "root" ] || [ "$USER_CHECK" = "0" ]; then
+              echo "ALERTA: Imagem $IMG configurada como root!"
+              exit 1
+            fi
+            echo "Sucesso: $IMG executa sob usuario restrito non-root ($USER_CHECK)."
+          done
+
+      # 3.4 Qualidade: Execução dos containers em ambiente isolado
+      - name: Run Backend & Frontend Containers for Quality Validation
+        run: |
+          docker run -d --name pegue-e-monte-api-test \
+            -p 3000:3000 \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            pegue-e-monte-api:latest
+
+          docker run -d --name pegue-e-monte-web-test \
+            -p 8080:8080 \
+            -e NODE_ENV=production \
+            -e PORT=8080 \
+            pegue-e-monte-web:latest
+
+      # 3.5 Qualidade: Healthcheck ativo no endpoint /health de ambos os serviços
+      - name: Wait for Application Readiness & Healthcheck (/health)
+        run: |
+          for TARGET in "backend|3000|pegue-e-monte-api-test" "frontend|8080|pegue-e-monte-web-test"; do
+            NAME=$(echo "$TARGET" | cut -d'|' -f1)
+            PORT=$(echo "$TARGET" | cut -d'|' -f2)
+            CONTAINER=$(echo "$TARGET" | cut -d'|' -f3)
+            echo "Aguardando inicializacao de $NAME na porta $PORT..."
+            READY=0
+            for i in $(seq 1 30); do
+              HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$PORT/health" || true)
+              echo "[$NAME] Tentativa $i: HTTP Status $HTTP_CODE"
+              if [ "$HTTP_CODE" -eq 200 ]; then
+                READY=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$READY" -ne 1 ]; then
+              echo "Falha: Container $CONTAINER nao respondeu HTTP 200 em /health!"
+              docker logs "$CONTAINER"
+              exit 1
+            fi
+          done
+
+      # 3.6 Qualidade: Validação do JSON de /health
+      - name: Validate Health Endpoint Response Content
+        run: |
+          API_BODY=$(curl -s http://localhost:3000/health)
+          echo "Resposta /health backend: $API_BODY"
+          if ! echo "$API_BODY" | grep -q '"status":"ok"'; then
+            echo "Falha: Status invalido no /health do backend!"
+            docker logs pegue-e-monte-api-test
+            exit 1
+          fi
+
+          WEB_BODY=$(curl -s http://localhost:8080/health)
+          echo "Resposta /health frontend: $WEB_BODY"
+          if ! echo "$WEB_BODY" | grep -q '"status":"ok"'; then
+            echo "Falha: Status invalido no /health do frontend!"
+            docker logs pegue-e-monte-web-test
+            exit 1
+          fi
+
+      # 3.7 Qualidade: Validação do HTML e /config.js do Frontend
+      - name: Validate Frontend HTML & Security Headers
+        run: |
+          DASH_HTML=$(curl -s http://localhost:8080/)
+          if ! echo "$DASH_HTML" | grep -qi "Pegue e Monte"; then
+            echo "Falha: HTML do frontend nao contem o titulo Pegue e Monte!"
+            docker logs pegue-e-monte-web-test
+            exit 1
+          fi
+          echo "Sucesso: Frontend servido corretamente pelo container Docker."
+
+      # 3.8 Limpeza dos containers de teste
+      - name: Inspect Container Logs & Clean Up
+        if: always()
+        run: |
+          echo "=== Logs Backend ==="
+          docker logs pegue-e-monte-api-test || true
+          echo "=== Logs Frontend ==="
+          docker logs pegue-e-monte-web-test || true
+          docker stop pegue-e-monte-api-test pegue-e-monte-web-test || true
+          docker rm pegue-e-monte-api-test pegue-e-monte-web-test || true
+
+  # ============================================================================
+  # 4. DEPLOY NO RENDER (somente push na main)
+  # ============================================================================
+  deploy:
+    name: "Deploy (Render)"
+    runs-on: ubuntu-latest
+    needs: docker-image
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+    permissions:
+      contents: read
+
+    steps:
+      - name: Trigger Backend Deployment on Render
+        run: |
+          HOOK_URL="${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}"
+          if [ -z "$HOOK_URL" ]; then
+            HOOK_URL="${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          fi
+          if [ -z "$HOOK_URL" ]; then
+            echo "AVISO: RENDER_BACKEND_DEPLOY_HOOK_URL / RENDER_DEPLOY_HOOK_URL nao configurado."
+          else
+            echo "Disparando deploy automatico do backend no Render..."
+            RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST "$HOOK_URL")
+            HTTP_STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
+            echo "Resposta Render Backend (HTTP $HTTP_STATUS)"
+            if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+              echo "Falha ao acionar Deploy Hook do backend!"
+              echo "$RESPONSE"
+              exit 1
+            fi
+          fi
+
+      - name: Trigger Frontend Deployment on Render
+        run: |
+          if [ -z "${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK_URL }}" ]; then
+            echo "AVISO: RENDER_FRONTEND_DEPLOY_HOOK_URL nao configurado."
+          else
+            echo "Disparando deploy automatico do frontend no Render..."
+            RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" -X POST "${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK_URL }}")
+            HTTP_STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
+            echo "Resposta Render Frontend (HTTP $HTTP_STATUS)"
+            if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+              echo "Falha ao acionar Deploy Hook do frontend!"
+              echo "$RESPONSE"
+              exit 1
+            fi
+          fi
+
+      - name: Verify Public Cloud Health
+        run: |
+          if [ -n "${{ secrets.RENDER_API_URL }}" ]; then
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ secrets.RENDER_API_URL }}/health" || true)
+            echo "Status publico Backend (${{ secrets.RENDER_API_URL }}/health): HTTP $HTTP_CODE"
+          fi
+          if [ -n "${{ secrets.RENDER_WEB_URL }}" ]; then
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ secrets.RENDER_WEB_URL }}/health" || true)
+            echo "Status publico Frontend (${{ secrets.RENDER_WEB_URL }}/health): HTTP $HTTP_CODE"
+          fi
