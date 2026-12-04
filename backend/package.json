@@ -1,0 +1,17 @@
+{
+  "name": "pegue-e-monte-backend",
+  "version": "2.0.0",
+  "description": "Back-end em arquitetura em camadas (Node.js puro + MySQL 8) para o sistema Pegue e Monte",
+  "type": "module",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test tests/unit/*.test.js tests/integration/*.test.js"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.5"
+  }
+}
