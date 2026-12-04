@@ -1,0 +1,26 @@
+export const STATUS_RESERVA = Object.freeze({
+  RESERVADA: "RESERVADA",
+  RETIRADA: "RETIRADA",
+  DEVOLVIDA: "DEVOLVIDA",
+  DEVOLVIDA_COM_OCORRENCIA: "DEVOLVIDA_COM_OCORRENCIA",
+});
+
+export const MOMENTO_OBSERVACAO = Object.freeze({
+  ATENDIMENTO: "ATENDIMENTO",
+  RETIRADA: "RETIRADA",
+  DEVOLUCAO: "DEVOLUCAO",
+});
+
+export const TIPO_OCORRENCIA = Object.freeze({
+  QUEBRADA: "QUEBRADA",
+  FALTANDO: "FALTANDO",
+});
+
+export const FORMA_RESOLUCAO = Object.freeze({
+  CONSERTADA: "CONSERTADA",
+  REPOSTA: "REPOSTA",
+});
+
+export const MOMENTOS_VALIDOS = new Set(Object.values(MOMENTO_OBSERVACAO));
+export const TIPOS_OCORRENCIA_VALIDOS = new Set(Object.values(TIPO_OCORRENCIA));
+export const FORMAS_RESOLUCAO_VALIDAS = new Set(Object.values(FORMA_RESOLUCAO));
