@@ -6,27 +6,27 @@ Projeto com banco de dados **MySQL 8** e aplicação web **100% sem frameworks**
 
 ```text
 sql/
-  01_ddl.sql               criação do banco, das tabelas, ALTERs e view vw_peca_indisponivel
-  02_dml.sql               INSERT, UPDATE e DELETE com os dados de exemplo
-  03_dql.sql               consultas básicas (A1–A3) e avançadas (B1–B6)
-  04_testes_restricoes.sql comandos que DEVEM falhar (mostram as restrições funcionando)
+  01_ddl.sql               criação do banco, 11 tabelas (incluindo especialização cliente_pf/cliente_pj), ALTERs e 2 views (vw_peca_indisponivel e vw_cliente_completo)
+  02_dml.sql               INSERT, UPDATE e DELETE com carga >= 30 registros em todas as entidades (60 clientes: 30 PF + 30 PJ, 32 peças, 30 kits, 45 reservas, 35 contratos, 36 observações, 32 ocorrências)
+  03_dql.sql               26 consultas SQL documentadas (Partes A, B, C, D e E cobrindo junções, especialização, views, agregações e subqueries)
+  04_testes_restricoes.sql 13 comandos que DEVEM falhar (incluindo CPF/CNPJ, PK compartilhada e RN06)
 app/
-  server.js                back-end em Node.js puro (node:http + mysql2/promise, transações ACID)
+  server.js                back-end em Node.js puro (node:http + mysql2/promise, transações ACID, suporte completo a cliente PF/PJ)
   package.json             única dependência: mysql2
   .env.example             modelo de configuração local do MySQL
   public/                  front-end puro: index.html, style.css, app.js e demo.js
-documentos/                modelagem de negócio, requisitos, projeto de banco, modelo físico e roteiro (PDF e DOCX); histórias de usuário (XLSX)
-diagramas/                 BPMN, casos de uso, diagrama de classes (.png, .mdj do StarUML e especificação em .md), DER, modelo lógico e modelo físico
+documentos/                modelagem de negócio, requisitos, projeto de banco, modelo físico, roteiro (PDF/DOCX), histórias de usuário (XLSX) e dicionário atualizado (Dicionario_Dados_e_Modelo_Fisico.md)
+diagramas/                 BPMN, casos de uso, diagrama de classes (.png, .mdj, diagrama_classes_metodos.md), especificação textual EER/relacional (modelo_logico_fisico_especificacao.md), DER, modelo lógico e modelo físico
 ```
 
 ## 1. Banco de dados (MySQL 8 / Workbench)
 
-1. Abra `sql/01_ddl.sql` e execute tudo (raio ⚡). Cria o banco `pegue_e_monte`.
-2. Abra `sql/02_dml.sql` e execute tudo. Carrega os dados de exemplo (o script desliga o *Safe Updates* do Workbench só enquanto roda e depois restaura).
-3. Abra `sql/03_dql.sql` e execute **uma consulta por vez**, com o cursor dentro dela:
+1. Abra `sql/01_ddl.sql` e execute tudo (raio ⚡). Cria o banco `pegue_e_monte` com **11 tabelas** (incluindo a especialização disjunta/total `cliente` → `cliente_pf` / `cliente_pj` via PK compartilhada) e **2 views** (`vw_peca_indisponivel` e `vw_cliente_completo`).
+2. Abra `sql/02_dml.sql` e execute tudo. Carrega **>= 30 registros por entidade** (60 clientes = 30 PF + 30 PJ, 32 peças, 30 kits, 152 itens de kit, 45 reservas, 237 itens de reserva, 35 contratos, 36 observações e 32 ocorrências; o script desliga o *Safe Updates* do Workbench só enquanto roda e depois restaura).
+3. Abra `sql/03_dql.sql` e execute **uma consulta por vez** (26 consultas nas partes A–E), com o cursor dentro dela:
    no Workbench 8.0 é **Ctrl+Enter**; no Workbench novo (26.x) é **Ctrl+Shift+Enter** (lá, Ctrl+Enter roda o arquivo inteiro).
-   Antes das consultas B, execute as linhas `SET @inicio`, `SET @fim` e `SET @hoje`.
-4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; os 9 devem dar erro.
+   Antes das consultas que usam parâmetros de data, execute as linhas `SET @inicio`, `SET @fim` e `SET @hoje`.
+4. (Opcional) `sql/04_testes_restricoes.sql`: execute um comando por vez; os 13 devem dar erro.
 
 Para recomeçar do zero antes da apresentação, rode novamente o `01_ddl.sql` e o `02_dml.sql`.
 
@@ -62,16 +62,17 @@ O arquivo `demo.js` simula toda a API com os mesmos dados do `02_dml.sql` e as m
 
 ### Telas e UX responsiva (celular e desktop)
 
-- **Celular (< 900 px)**: navegação por abas inferiores (*Bottom Tabs*) com `+ Reservar` destacado, badge de ocorrências abertas e *bottom sheets* para formulários rápidos.
-- **Desktop (≥ 900 px)**: barra lateral fixa com atalho de nova reserva, grades em 2 colunas para listas, detalhe da reserva em 2 colunas e modais centralizados sem esticar formulários.
-- **Agenda**: resumo por status, alerta de pendências em atraso, filtros rápidos (tudo/retiradas/devoluções) e atalho direto de WhatsApp em cada evento.
-- **Reservas**: busca por cliente ou número, chips com contagem por status e filtro por período da festa com atalhos rápidos (RF07).
-- **Nova reserva (4 passos)**: Período → Kits e peças com disponibilidade calculada em tempo real (RF04, RN01) → Cliente (busca ou cadastro inline) → Revisão e confirmação com snapshot por peça (RF05, RN02, RN07).
-- **Detalhe da reserva**: linha do tempo de status (RN03), contato via WhatsApp/telefone, lista de reserva pronta para copiar ou enviar no WhatsApp (RF08), contrato, ocorrências e observações por momento (RF06).
-- **Conferir saída**: checklist peça a peça com barra de progresso e contrato obrigatório (RF09, RF10, RN04).
-- **Conferir devolução**: conferência inteira/problema com limite automático de quantidades e valores (RF11, RF12, RN05).
-- **Ocorrências**: filtro em aberto/resolvidas/todas e encerramento respeitando RN06 (`QUEBRADA` → consertada ou reposta; `FALTANDO` → apenas reposta). A forma fica gravada em `forma_resolucao` e aparece no histórico (RF13–RF15).
-- **Cadastros**: disponibilidade com atalho *Reservar neste período*, clientes com histórico, peças/estoque e kits (RF01–RF03).
+- **Celular (< 900 px)**: navegação por abas inferiores (*Bottom Tabs*) com `+ Reservar` destacado, atalho rápido de *Disponibilidade*, badge de ocorrências abertas e `<dialog>` nativo como *bottom sheet*.
+- **Desktop (≥ 900 px)**: barra lateral fixa com atalho de nova reserva, grades amplas em 2 colunas, detalhe da reserva em 2 colunas, modais centralizados com *focus trap* nativo e folha de impressão limpa (`@media print`).
+- **Agenda**: resumo por status, faixa semanal interativa de 7 dias, alertas clicáveis de atrasos e de conflitos em reservas futuras, filtros rápidos e ações diretas de detalhe, conferência e WhatsApp.
+- **Reservas**: busca por cliente ou número (`7`, `#7`, `nº 7`), chips com contagem por status e filtro validado por período da festa com atalhos rápidos (RF07).
+- **Disponibilidade (Modo Atendimento)**: consulta em tempo real (RF04, RN01), cópia rápida de kits livres para o WhatsApp, reserva direta do kit livre ou aproveitamento das peças livres quando um kit está indisponível.
+- **Nova reserva (4 passos)**: Período → Kits e peças sincronizados em tempo real (RF04, RN01) → Cliente (busca por nome, razão social, telefone ou CPF/CNPJ, teclado acessível e cadastro inline PF/PJ com máscaras automáticas) → Revisão e confirmação com snapshot por peça (RF05, RN02, RN07).
+- **Detalhe da reserva**: linha do tempo de status (RN03), badge PF/PJ e documento do cliente, contato via WhatsApp/telefone/Instagram, modo *Separar no terraço* com checklist persistente, lista pronta para copiar/imprimir/WhatsApp (RF08), visualização e impressão do contrato completo com CPF/CNPJ e responsável PJ (RF09), ocorrências e observações por momento (RF06).
+- **Conferir saída**: checklist peça a peça integrado à separação, minuta completa para leitura/impressão e contrato obrigatório (RF09, RF10, RN04).
+- **Conferir devolução**: conferência inteira/problema com bloqueio inteligente de campos, validação monetária exata e alerta imediato se a ocorrência afetar reservas futuras agendadas (RF11, RF12, RN05).
+- **Ocorrências**: busca por reserva, cliente ou peça, destaque de prioridade para peças necessárias em reservas futuras e encerramento respeitando RN06 (`QUEBRADA` → consertada ou reposta; `FALTANDO` → apenas reposta) com registro em `forma_resolucao` (RF13–RF15).
+- **Cadastros**: disponibilidade, clientes com especialização PF/PJ (filtros por tipo, busca por documento/razão social e histórico completo de reservas e ocorrências — US001), peças/estoque com *stepper* editável e kits com validação visual de estoque físico (RF01–RF03).
 
 ## 3. Roteiro sugerido para demonstração
 
