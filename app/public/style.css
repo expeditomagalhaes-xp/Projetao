@@ -1,6 +1,6 @@
 /* =====================================================================
    Pegue e Monte · Sistema de Controle de Reservas
-   CSS puro mobile-first com adaptação responsiva completa no desktop
+   CSS puro mobile-first com adaptação responsiva completa e @media print
    ===================================================================== */
 :root {
   --verde: #0f5f58;
@@ -13,7 +13,7 @@
   --fundo: #f4f6f4;
   --cartao: #ffffff;
   --texto: #162220;
-  --suave: #566663;
+  --suave: #536461;
   --linha: #dfe6e3;
   --linha-forte: #c6d1cd;
   --ok: #157a3b;
@@ -29,7 +29,7 @@
   --raio: 16px;
   --raio-sm: 12px;
   --sombra-sm: 0 1px 2px rgba(16, 34, 32, 0.05), 0 1px 3px rgba(16, 34, 32, 0.03);
-  --sombra-md: 0 10px 28px rgba(16, 34, 32, 0.14);
+  --sombra-md: 0 12px 32px rgba(16, 34, 32, 0.16);
   --abas: 70px;
   --sidebar-w: 268px;
   --seguro-baixo: env(safe-area-inset-bottom, 0px);
@@ -61,6 +61,12 @@ a { color: inherit; }
 h1, h2, h3, h4 { margin: 0; line-height: 1.25; }
 p { margin: 0; }
 
+/* Numerais tabulares para alinhamento limpo de horários, quantidades e valores */
+.num-tab, .resumo b, .evento .hora, .chip-qtd, .qtd, .passo, .info dd,
+.contador, .contador-inline, .semana-dia b, .doc-tabela td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
 /* =====================================================================
    Shell responsivo (Mobile: 1 coluna + Bottom Tabs | Desktop: Sidebar + Main)
    ===================================================================== */
@@ -71,6 +77,7 @@ p { margin: 0; }
 }
 
 .sidebar { display: none; }
+.area-impressao { display: none; }
 
 .app {
   flex: 1;
@@ -89,14 +96,19 @@ p { margin: 0; }
   font-size: 0.82rem;
   padding: 8px 16px;
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
 }
+.banner-demo-acoes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .banner-demo button {
   border: 1px solid rgba(124, 50, 13, 0.25);
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   color: #7c320d;
   font-weight: 700;
   cursor: pointer;
@@ -132,7 +144,7 @@ p { margin: 0; }
 }
 .barra p {
   font-size: 0.8rem;
-  opacity: 0.85;
+  opacity: 0.88;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -166,20 +178,21 @@ p { margin: 0; }
 
 .barra-acao {
   border: 1px solid rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   color: #fff;
   border-radius: 99px;
   padding: 8px 14px;
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   cursor: pointer;
-  min-height: 44px;
+  min-height: 42px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  text-decoration: none;
   transition: background 0.14s ease;
 }
-.barra-acao:hover { background: rgba(255, 255, 255, 0.2); }
+.barra-acao:hover { background: rgba(255, 255, 255, 0.22); }
 
 /* ---------- Conteúdo principal ---------- */
 main {
@@ -187,13 +200,15 @@ main {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px calc(var(--abas) + 104px + var(--seguro-baixo));
+  padding: 16px 16px calc(var(--abas) + 32px + var(--seguro-baixo));
   outline: none;
 }
-/* main recebe foco por script a cada troca de tela (leitor de tela); não precisa de contorno visível */
+body.com-rodape main {
+  padding-bottom: calc(var(--abas) + 112px + var(--seguro-baixo));
+}
 #tela:focus, #tela:focus-visible { outline: none; }
 
-.secao { margin-top: 22px; }
+.secao { margin-top: 20px; }
 .secao:first-child { margin-top: 0; }
 .secao-topo {
   display: flex;
@@ -201,6 +216,7 @@ main {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
+  flex-wrap: wrap;
 }
 .secao-topo h2 {
   font-size: 0.98rem;
@@ -222,7 +238,29 @@ main {
   gap: 4px;
 }
 .secao-topo a:hover, .link:hover { text-decoration: underline; }
-.dica { color: var(--suave); font-size: 0.88rem; line-height: 1.45; }
+.dica { color: var(--suave); font-size: 0.87rem; line-height: 1.45; }
+
+/* Atalho rápido de Disponibilidade no mobile (< 900px) */
+.atalho-disp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  background: var(--verde-suave);
+  border: 1px solid #cbe4de;
+  border-radius: var(--raio-sm);
+  color: var(--verde-2);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.atalho-disp:hover { background: var(--verde-claro); border-color: var(--verde); }
+.atalho-disp span { display: inline-flex; align-items: center; gap: 8px; }
+.atalho-disp svg { width: 18px; height: 18px; stroke: var(--verde); fill: none; stroke-width: 2; flex: none; }
+.atalho-disp b { color: var(--verde); font-weight: 700; white-space: nowrap; }
 
 /* Estado vazio */
 .vazio {
@@ -256,6 +294,7 @@ main {
   stroke-linejoin: round;
 }
 .vazio b, .vazio strong { color: var(--texto); }
+.vazio-acoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
 
 /* Cartões e listas */
 .cartao {
@@ -310,21 +349,133 @@ main {
 .resumo .alerta { border-color: #f3c1bc; background: #fffbfa; }
 .resumo .alerta b { color: var(--erro); }
 
-/* Alerta de atrasos */
-.aviso-atraso {
+/* ---------- Alertas clicáveis (Atraso e Conflito de Estoque) ---------- */
+.aviso-atraso, .aviso-conflito {
+  width: 100%;
   margin-top: 12px;
   padding: 12px 14px;
   border-radius: var(--raio-sm);
-  background: var(--erro-claro);
-  border: 1px solid #f4c2bd;
-  color: var(--erro);
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 600;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.1s ease;
 }
-.aviso-atraso svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.aviso-atraso {
+  background: var(--erro-claro);
+  border: 1px solid #f4c2bd;
+  color: var(--erro);
+}
+.aviso-conflito {
+  background: var(--aviso-claro);
+  border: 1px solid #f3d692;
+  color: #7c4400;
+}
+.aviso-atraso:hover, .aviso-conflito:hover { filter: brightness(0.98); }
+.aviso-atraso:active, .aviso-conflito:active { transform: scale(0.99); }
+.aviso-esq { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.aviso-atraso svg, .aviso-conflito svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.aviso-seta { font-size: 1.2rem; font-weight: 700; flex: none; }
+
+/* ---------- Faixa Semanal na Agenda (Visão da Semana) ---------- */
+.semana-card {
+  margin-top: 14px;
+  background: var(--cartao);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  padding: 12px;
+  box-shadow: var(--sombra-sm);
+}
+.semana-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.semana-topo strong {
+  font-size: 0.86rem;
+  color: var(--texto);
+}
+.semana-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.semana-nav button {
+  border: 1px solid var(--linha);
+  background: var(--fundo);
+  color: var(--texto);
+  border-radius: 8px;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.semana-nav button:hover { border-color: var(--verde); color: var(--verde-2); }
+.semana-grade {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.semana-dia {
+  border: 1px solid transparent;
+  background: var(--fundo);
+  border-radius: 11px;
+  padding: 7px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  min-height: 58px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.semana-dia:hover { border-color: var(--verde); }
+.semana-dia small {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  color: var(--suave);
+  font-weight: 700;
+}
+.semana-dia b {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--texto);
+}
+.semana-dia.hoje {
+  border-color: #9ecbc3;
+  background: var(--verde-suave);
+}
+.semana-dia[aria-pressed="true"] {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: #fff;
+}
+.semana-dia[aria-pressed="true"] small,
+.semana-dia[aria-pressed="true"] b { color: #fff; }
+.semana-pontos {
+  display: flex;
+  gap: 3px;
+  min-height: 6px;
+  align-items: center;
+}
+.semana-pontos i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: block;
+}
+.semana-pontos i.p-ret { background: var(--azul); }
+.semana-pontos i.p-dev { background: var(--laranja); }
+.semana-dia[aria-pressed="true"] .semana-pontos i.p-ret { background: #a7c8ff; }
+.semana-dia[aria-pressed="true"] .semana-pontos i.p-dev { background: #ffd0b0; }
 
 /* ---------- Eventos da Agenda ---------- */
 .dia {
@@ -345,31 +496,36 @@ main {
   border-radius: var(--raio);
   box-shadow: var(--sombra-sm);
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
   overflow: hidden;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .evento-wrap:hover { border-color: #b7c8c3; box-shadow: 0 3px 12px rgba(15, 95, 88, 0.08); }
 .evento-wrap.atrasado { border-color: #f1b3ad; background: #fffafa; }
+.evento-wrap.em-risco { border-color: #f3cc7e; }
+.evento-linha {
+  display: flex;
+  align-items: stretch;
+}
 .evento {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 10px;
   align-items: center;
-  padding: 14px 12px 14px 14px;
+  padding: 13px 12px 13px 14px;
   text-decoration: none;
 }
 .evento .hora {
-  font-size: 1.12rem;
+  font-size: 1.08rem;
   font-weight: 800;
   color: var(--texto);
   line-height: 1.15;
 }
 .evento .hora small {
   display: block;
-  font-size: 0.68rem;
+  font-size: 0.67rem;
   font-weight: 700;
   color: var(--suave);
   text-transform: uppercase;
@@ -377,14 +533,14 @@ main {
   margin-top: 2px;
 }
 .evento h3 {
-  font-size: 0.98rem;
+  font-size: 0.97rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .evento p {
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   color: var(--suave);
   white-space: nowrap;
   overflow: hidden;
@@ -404,6 +560,28 @@ main {
 }
 .evento-zap:hover { background: var(--zap-claro); }
 .evento-zap svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.evento-acoes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px 8px 14px;
+  border-top: 1px solid var(--linha);
+  background: #fafcfb;
+  font-size: 0.8rem;
+}
+.evento-acoes a {
+  text-decoration: none;
+  font-weight: 700;
+  color: var(--verde-2);
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+.evento-acoes a.acao-direta {
+  background: var(--laranja-claro);
+  color: #9e3d06;
+}
+.evento-acoes a:hover { filter: brightness(0.96); }
 
 /* ---------- Chips e Etiquetas ---------- */
 .chips {
@@ -463,6 +641,8 @@ main {
 .tag.ok { background: var(--ok-claro); color: var(--ok); }
 .tag.aviso { background: var(--aviso-claro); color: var(--aviso); }
 .tag.neutra { background: #edf1ef; color: var(--suave); }
+.tag.pf { background: var(--verde-claro); color: var(--verde-2); }
+.tag.pj { background: var(--azul-claro); color: var(--azul); }
 
 /* ---------- Cartão de Reserva ---------- */
 .reserva-card { display: flex; flex-direction: column; gap: 6px; }
@@ -580,11 +760,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   border-radius: 14px;
   padding: 14px 18px;
   font-weight: 700;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   cursor: pointer;
   background: var(--verde);
   color: #fff;
-  min-height: 52px;
+  min-height: 50px;
   width: 100%;
   display: inline-flex;
   align-items: center;
@@ -603,9 +783,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .btn.zap { background: var(--zap-claro); color: var(--zap); }
 .btn.zap:hover:not([disabled]) { background: #d2f0df; filter: none; }
 .btn.perigo { background: var(--erro); color: #fff; }
-.btn.peq { min-height: 44px; padding: 10px 14px; font-size: 0.88rem; width: auto; border-radius: 12px; }
-.btns { display: flex; gap: 10px; }
-.btns .btn { flex: 1; }
+.btn.peq { min-height: 42px; padding: 9px 14px; font-size: 0.86rem; width: auto; border-radius: 12px; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.btns .btn { flex: 1; min-width: 120px; }
 
 /* ---------- Barra de ação fixa ---------- */
 .rodape-acao {
@@ -615,7 +795,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   bottom: calc(var(--abas) + var(--seguro-baixo));
   z-index: 15;
   padding: 10px 16px 12px;
-  background: linear-gradient(to top, var(--fundo) 76%, rgba(244, 246, 244, 0));
+  background: linear-gradient(to top, var(--fundo) 78%, rgba(244, 246, 244, 0));
 }
 .rodape-acao-interno {
   max-width: 608px;
@@ -710,12 +890,12 @@ body.sem-abas .rodape-acao { bottom: var(--seguro-baixo); }
 body.sem-abas .abas { display: none; }
 body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 
-/* ---------- Stepper de 4 passos (Nova Reserva) ---------- */
+/* ---------- Stepper de 4 passos + Barra de Contexto (Nova Reserva) ---------- */
 .etapas-wizard {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 .etapa-item {
   border: 0;
@@ -746,6 +926,22 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 }
 .etapa-item.atual .etapa-nome { color: var(--verde); font-weight: 700; }
 
+.contexto-wizard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--raio-sm);
+  background: var(--verde-suave);
+  border: 1px solid #cde4df;
+  font-size: 0.83rem;
+  color: var(--texto);
+}
+.contexto-wizard strong { color: var(--verde-2); }
+
 /* ---------- Linha do tempo de status (RN03) ---------- */
 .trilha { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .trilha div {
@@ -767,7 +963,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 .trilha div.problema { color: var(--erro); }
 .trilha div.problema::before { background: var(--erro); }
 
-/* ---------- Itens com stepper −/+ (>= 44px) ---------- */
+/* ---------- Itens com stepper híbrido − [input/output] + (>= 44px) ---------- */
 .item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -803,11 +999,25 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 }
 .passo button:hover:not([disabled]) { background: var(--verde-claro); }
 .passo button[disabled] { color: #b8c4c0; cursor: not-allowed; }
-.passo output {
-  min-width: 42px;
+.passo output, .passo input.passo-inp {
+  width: 48px;
+  min-width: 44px;
+  height: 44px;
+  border: 0;
+  background: #fff;
   text-align: center;
   font-weight: 800;
   font-size: 1rem;
+  padding: 0 2px;
+  display: grid;
+  place-items: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.passo input.passo-inp::-webkit-outer-spin-button,
+.passo input.passo-inp::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* ---------- Seleção de Kits e Clientes ---------- */
@@ -845,7 +1055,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   font-size: 0.9rem;
 }
 .kit-opcao[aria-disabled="true"] {
-  opacity: 0.72;
+  opacity: 0.76;
   background: #fafbfa;
   cursor: not-allowed;
 }
@@ -853,7 +1063,31 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 .kit-opcao p { font-size: 0.83rem; color: var(--suave); margin-top: 4px; }
 .kit-opcao .motivo-falta { color: var(--erro); font-weight: 600; }
 
-/* ---------- Conferência (Retirada / Devolução) ---------- */
+/* Ações rápidas nos cartões de Kit na tela Disponibilidade */
+.kit-disp-acoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.kit-disp-acoes button {
+  border: 1px solid var(--linha-forte);
+  background: var(--fundo);
+  color: var(--verde-2);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 34px;
+}
+.kit-disp-acoes button.prim {
+  background: var(--verde-claro);
+  border-color: #b7dcd4;
+}
+.kit-disp-acoes button:hover { border-color: var(--verde); }
+
+/* ---------- Conferência (Separação / Retirada / Devolução) ---------- */
 .confere {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
@@ -905,7 +1139,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   padding: 8px 14px;
   border-radius: 9px;
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   cursor: pointer;
   min-height: 40px;
 }
@@ -933,7 +1167,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   align-items: center;
 }
 .problema input {
-  width: 132px;
+  width: 136px;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid #e6b3ae;
@@ -942,12 +1176,15 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   min-height: 44px;
   text-align: right;
 }
+.problema input[disabled] {
+  background: #f6eceb;
+  color: #a18886;
+  cursor: not-allowed;
+}
 
 /* ---------- Detalhe e Métricas ---------- */
 .detalhe-grid { display: flex; flex-direction: column; gap: 18px; }
 .detalhe-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-/* No celular as duas colunas viram uma lista só: a lista de reserva (usada na
-   separação e na conferência) vem antes das observações. */
 @media (max-width: 899px) {
   .detalhe-col { display: contents; }
   .detalhe-grid .bloco-obs { order: 1; }
@@ -960,8 +1197,8 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   font-size: 0.92rem;
 }
 .info dt { color: var(--suave); }
-.info dd { margin: 0; font-weight: 600; text-align: right; }
-.contato { display: flex; gap: 10px; margin-top: 14px; }
+.info dd { margin: 0; font-weight: 600; text-align: right; word-break: break-word; }
+.contato { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 
 .grupo-titulo {
   font-size: 0.76rem;
@@ -1011,6 +1248,62 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   border-radius: 3px;
   margin-right: 5px;
   vertical-align: -1px;
+}
+
+/* ---------- Documento de Contrato (RF09) ---------- */
+.doc-contrato {
+  background: #fbfcfb;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-sm);
+  padding: 16px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin-bottom: 14px;
+  max-height: 54dvh;
+  overflow-y: auto;
+}
+.doc-contrato h3 {
+  font-size: 1rem;
+  color: var(--verde-2);
+  margin-bottom: 2px;
+}
+.doc-contrato .doc-sub {
+  font-size: 0.78rem;
+  color: var(--suave);
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--linha);
+}
+.doc-contrato .doc-bloco { margin-top: 12px; }
+.doc-contrato .doc-bloco strong {
+  display: block;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--verde);
+  margin-bottom: 4px;
+}
+.doc-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.doc-tabela td {
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--linha);
+}
+.doc-tabela td:last-child {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-left: 10px;
+}
+.doc-assinatura {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--linha);
+  font-size: 0.82rem;
+  color: var(--suave);
 }
 
 /* ---------- Menu de Cadastros ---------- */
@@ -1077,21 +1370,24 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   overflow-y: auto;
 }
 
-/* ---------- Bottom sheet (mobile) / Modal (desktop) ---------- */
-.folha-fundo {
-  position: fixed;
-  inset: 0;
+/* ---------- Dialog nativo: Bottom sheet (mobile) / Modal (desktop) ---------- */
+dialog.folha {
+  border: 0;
+  padding: 0;
+  margin: auto auto 0 auto;
+  width: min(560px, 100%);
+  max-width: 100vw;
+  max-height: 92dvh;
+  background: transparent;
+  color: var(--texto);
+  overflow: visible;
+}
+dialog.folha:not([open]) { display: none; }
+dialog.folha::backdrop {
   background: rgba(12, 24, 22, 0.48);
   backdrop-filter: blur(2px);
-  z-index: 40;
 }
-.folha {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  transform: translateX(-50%);
-  width: min(560px, 100%);
-  z-index: 41;
+.folha-caixa {
   background: #fff;
   border-radius: 22px 22px 0 0;
   max-height: 92dvh;
@@ -1099,11 +1395,11 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   flex-direction: column;
   padding-bottom: var(--seguro-baixo);
   box-shadow: var(--sombra-md);
-  animation: subir 0.2s ease-out;
+  animation: subir 0.18s ease-out;
 }
 @keyframes subir {
-  from { transform: translate(-50%, 36px); opacity: 0.5; }
-  to { transform: translate(-50%, 0); opacity: 1; }
+  from { transform: translateY(32px); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
 }
 .folha-pegador {
   width: 44px;
@@ -1111,6 +1407,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   border-radius: 99px;
   background: #d2dcd8;
   margin: 10px auto 2px;
+  flex: none;
 }
 .folha-topo {
   display: flex;
@@ -1118,6 +1415,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   justify-content: space-between;
   padding: 6px 10px 8px 20px;
   border-bottom: 1px solid var(--linha);
+  flex: none;
 }
 .folha-topo h2 { font-size: 1.08rem; font-weight: 700; }
 .folha-fechar { color: var(--suave); }
@@ -1143,6 +1441,8 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 }
 .toast.ok { background: var(--ok); }
 .toast.erro { background: var(--erro); }
+.toast.info { background: var(--azul); }
+.toast.aviso { background: var(--aviso); }
 
 /* ---------- Loading skeletons ---------- */
 .esqueleto-wrap { display: flex; flex-direction: column; gap: 12px; }
@@ -1166,30 +1466,40 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
 }
 
 /* =====================================================================
-   Tablet & Desktop (>= 760px: modal + grades de 2 colunas)
+   Tablet & Desktop (>= 760px: modal central + grades de 2 colunas amplas)
    ===================================================================== */
 @media (min-width: 760px) {
+  main {
+    max-width: 840px;
+    padding-inline: 24px;
+  }
+  .rodape-acao-interno {
+    max-width: 792px;
+  }
+
   .lista.grade-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
-  /* Bottom sheet vira modal central limpo no desktop */
-  .folha {
-    bottom: auto;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(500px, calc(100vw - 32px));
+  dialog.folha {
+    margin: auto;
+    width: min(520px, calc(100vw - 32px));
+    max-height: 88dvh;
+  }
+  dialog.folha.larga {
+    width: min(640px, calc(100vw - 32px));
+  }
+  .folha-caixa {
     border-radius: 20px;
-    max-height: 86dvh;
+    max-height: 88dvh;
     padding-bottom: 0;
-    animation: modalEntrar 0.18s ease-out;
+    animation: modalEntrar 0.16s ease-out;
   }
   @keyframes modalEntrar {
-    from { transform: translate(-50%, -46%) scale(0.97); opacity: 0.4; }
-    to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    from { transform: scale(0.97); opacity: 0.4; }
+    to { transform: scale(1); opacity: 1; }
   }
   .folha-pegador { display: none; }
 }
@@ -1201,6 +1511,8 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   .shell {
     flex-direction: row;
   }
+
+  .atalho-disp { display: none; }
 
   .sidebar {
     display: flex;
@@ -1350,11 +1662,14 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
   .barra-acao:hover { background: #d2e9e4; }
 
   main {
-    max-width: 940px;
-    padding: 24px 28px 120px;
+    max-width: 960px;
+    padding: 24px 28px 48px;
+  }
+  body.com-rodape main {
+    padding-bottom: 124px;
   }
   body.tela-estreita main {
-    max-width: 700px;
+    max-width: 720px;
   }
 
   .chips {
@@ -1375,7 +1690,7 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
     bottom: 0;
     padding: 14px 28px 18px;
   }
-  .rodape-acao-interno { max-width: 644px; }
+  .rodape-acao-interno { max-width: 664px; }
 
   .toast {
     left: auto;
@@ -1383,4 +1698,29 @@ body.sem-abas main { padding-bottom: calc(120px + var(--seguro-baixo)); }
     bottom: 24px;
     transform: none;
   }
+}
+
+/* =====================================================================
+   Folha de Impressão limpa (@media print) — Lista de Separação e Contrato
+   ===================================================================== */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; color: #000 !important; font-size: 11pt; }
+  .shell, dialog.folha, .toast { display: none !important; }
+  .area-impressao {
+    display: block !important;
+    width: 100%;
+    color: #111;
+  }
+  .imp-doc h1 { font-size: 16pt; margin-bottom: 4pt; color: #0a4641; }
+  .imp-doc .imp-sub { font-size: 9.5pt; color: #444; margin-bottom: 14pt; padding-bottom: 8pt; border-bottom: 1.5pt solid #0f5f58; }
+  .imp-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt 16pt; margin-bottom: 14pt; font-size: 10pt; }
+  .imp-secao { margin-top: 12pt; }
+  .imp-secao h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; color: #0f5f58; margin-bottom: 6pt; }
+  .imp-tabela { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  .imp-tabela th, .imp-tabela td { border-bottom: 0.6pt solid #ccc; padding: 5pt 4pt; text-align: left; }
+  .imp-tabela th:last-child, .imp-tabela td:last-child { text-align: right; font-weight: 700; }
+  .imp-condicoes { border: 0.8pt solid #999; border-radius: 6pt; padding: 8pt 10pt; margin-top: 6pt; font-size: 10pt; }
+  .imp-assinaturas { display: grid; grid-template-columns: 1fr 1fr; gap: 28pt; margin-top: 36pt; text-align: center; font-size: 9.5pt; }
+  .imp-assinaturas div { border-top: 0.8pt solid #222; padding-top: 6pt; }
 }

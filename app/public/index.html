@@ -59,11 +59,14 @@
     <div class="app">
       <div class="banner-demo" id="bannerDemo" hidden>
         <span><strong>Modo demonstração</strong> · dados salvos neste navegador</span>
-        <button type="button" id="bannerReset">Restaurar exemplo</button>
+        <div class="banner-demo-acoes">
+          <button type="button" id="bannerDatas" hidden>Trazer datas p/ hoje</button>
+          <button type="button" id="bannerReset">Restaurar exemplo</button>
+        </div>
       </div>
 
       <header class="barra" id="barra">
-        <button class="icone-btn" id="voltar" aria-label="Voltar" hidden>
+        <button class="icone-btn" id="voltar" type="button" aria-label="Voltar" hidden>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <div class="barra-titulo">
@@ -109,27 +112,40 @@
     </div>
   </div>
 
-  <!-- Bottom sheet (mobile) / Modal central (desktop) -->
-  <div class="folha-fundo" id="folhaFundo" hidden></div>
-  <section class="folha" id="folha" role="dialog" aria-modal="true" aria-labelledby="folhaTitulo" hidden>
-    <div class="folha-pegador" aria-hidden="true"></div>
-    <header class="folha-topo">
-      <h2 id="folhaTitulo"></h2>
-      <button class="icone-btn folha-fechar" id="folhaFechar" type="button" aria-label="Fechar">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      </button>
-    </header>
-    <div class="folha-corpo" id="folhaCorpo"></div>
-  </section>
+  <!-- Dialog nativo HTML5: Bottom sheet (mobile) / Modal central com focus trap (desktop) -->
+  <dialog class="folha" id="folha" aria-labelledby="folhaTitulo">
+    <div class="folha-caixa">
+      <div class="folha-pegador" aria-hidden="true"></div>
+      <header class="folha-topo">
+        <h2 id="folhaTitulo"></h2>
+        <button class="icone-btn folha-fechar" id="folhaFechar" type="button" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="folha-corpo" id="folhaCorpo"></div>
+    </div>
+  </dialog>
 
   <!-- Toast de feedback -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Área limpa exclusiva para impressão (@media print) de Lista de Separação e Contrato -->
+  <section id="areaImpressao" class="area-impressao" aria-hidden="true"></section>
+
   <script src="demo.js"></script>
   <script>
-    // Sem back-end (GitHub Pages, arquivo aberto direto ou ?demo): usa o modo demonstração
-    window.MODO_DEMO = location.hostname.endsWith("github.io") || location.protocol === "file:" ||
-      new URLSearchParams(location.search).has("demo");
+    // Sem back-end (GitHub Pages, arquivo aberto direto, ?demo ou fallback manual): usa modo demonstração
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.has("demo")) sessionStorage.setItem("pegue_e_monte_demo_ativo", "1");
+      if (params.has("api")) sessionStorage.removeItem("pegue_e_monte_demo_ativo");
+      window.MODO_DEMO = location.hostname.endsWith("github.io") ||
+        location.protocol === "file:" ||
+        params.has("demo") ||
+        sessionStorage.getItem("pegue_e_monte_demo_ativo") === "1";
+    } catch {
+      window.MODO_DEMO = location.hostname.endsWith("github.io") || location.protocol === "file:";
+    }
   </script>
   <script src="app.js"></script>
 </body>

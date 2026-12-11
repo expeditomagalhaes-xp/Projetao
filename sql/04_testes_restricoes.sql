@@ -10,7 +10,7 @@ USE pegue_e_monte;
 SET NAMES utf8mb4;  -- garante acentos corretos ao rodar o script
 
 -- 1. UNIQUE: telefone já cadastrado para outro cliente
-INSERT INTO cliente (nome, telefone) VALUES ('Cliente Repetido', '(81) 99812-4501');
+INSERT INTO cliente (tipo_cliente, nome, telefone) VALUES ('PF', 'Cliente Repetido', '(81) 99812-4501');
 
 -- 2. CHECK: estoque negativo
 UPDATE peca SET quantidade_estoque = -1 WHERE id_peca = 1;
@@ -39,3 +39,17 @@ DELETE FROM peca WHERE id_peca = 5;
 UPDATE ocorrencia
 SET resolvida = TRUE, data_resolucao = '2026-12-10', forma_resolucao = 'CONSERTADA'
 WHERE id_ocorrencia = 2;
+
+-- 10. Especialização — CHECK formato de CPF inválido em cliente_pf
+INSERT INTO cliente_pf (id_cliente, cpf, data_nascimento) VALUES (1, '12345678900', '1995-05-10');
+
+-- 11. Especialização — UNIQUE CPF duplicado em cliente_pf
+INSERT INTO cliente_pf (id_cliente, cpf, data_nascimento) VALUES (31, '111.222.333-01', '1992-04-12');
+
+-- 12. Especialização — CHECK formato de CNPJ inválido em cliente_pj
+INSERT INTO cliente_pj (id_cliente, cnpj, razao_social, nome_responsavel)
+VALUES (31, '12345678000199', 'Empresa Teste Ltda', 'Carlos Silva');
+
+-- 13. Especialização — FOREIGN KEY (PK compartilhada) para cliente inexistente
+INSERT INTO cliente_pj (id_cliente, cnpj, razao_social, nome_responsavel)
+VALUES (9999, '99.888.777/0001-99', 'Fantasma Eventos Ltda', 'Sem Cadastro');

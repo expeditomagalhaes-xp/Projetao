@@ -6,7 +6,7 @@ Documento de especificação orientada a objetos do sistema **Pegue e Monte · C
 - `documentos/Requisitos_Casos_de_Uso_e_Classes_Pegue_e_Monte.pdf` (RF01–RF15, RN01–RN07, UC01–UC14 e modelo de classes)
 - `documentos/Historia_Usuario_Pegue_e_Monte.xlsx` (US001–US015 e critérios de aceitação)
 - `documentos/Projeto_Banco_de_Dados_Pegue_e_Monte.pdf` e `documentos/Modelo_Fisico_Pegue_e_Monte.pdf`
-- `sql/01_ddl.sql`, `diagramas/diagrama_classes.mdj` e `diagramas/classes.png` (9 classes e 4 enumerações)
+- `sql/01_ddl.sql`, `diagramas/diagrama_classes.mdj`, `diagramas/classes.png` e `diagramas/modelo_logico_fisico_especificacao.md` (11 classes incluindo a especialização `Cliente` → `ClientePF` / `ClientePJ`, e 5 enumerações)
 
 ---
 
@@ -43,15 +43,38 @@ classDiagram
         REPOSTA
     }
 
+    class TipoCliente {
+        <<enumeration>>
+        PF
+        PJ
+    }
+
     class Cliente {
         -id: int
+        -tipoCliente: TipoCliente
         -nome: String
         -telefone: String
         -instagram: String
         +atualizarDados(nome: String, telefone: String, instagram: String) void
         +possuiTelefoneValido() boolean
+        +obterDocumento() String
         +listarReservas() List~Reserva~
         +consultarOcorrencias() List~Ocorrencia~
+    }
+
+    class ClientePF {
+        -cpf: String
+        -dataNascimento: Date
+        +validarCpf() boolean
+        +ehAniversarianteMes(mes: int) boolean
+    }
+
+    class ClientePJ {
+        -cnpj: String
+        -razaoSocial: String
+        -nomeResponsavel: String
+        +validarCnpj() boolean
+        +alterarResponsavel(nomeResponsavel: String) void
     }
 
     class Reserva {
@@ -140,6 +163,10 @@ classDiagram
         +consultarHistoricoOcorrencias() List~Ocorrencia~
     }
 
+    Cliente <|-- ClientePF : especializacao disjunta/total
+    Cliente <|-- ClientePJ : especializacao disjunta/total
+    Cliente ..> TipoCliente
+
     Cliente "1" -- "0..*" Reserva : faz
     Reserva "1" *-- "1..*" ItemReserva : contem
     Reserva "1" *-- "0..1" Contrato : gera
@@ -166,24 +193,43 @@ classDiagram
 
 ## 2. Detalhamento de Classes, Atributos, Métodos e Rastreabilidade
 
-### 2.1 `Cliente`
-Representa a pessoa que aluga kits ou peças para festas (atendida via WhatsApp ou Instagram).
+### 2.1 `Cliente` (Superclasse) + Especialização `ClientePF` e `ClientePJ`
+Representa a pessoa física ou jurídica que aluga kits ou peças para festas e eventos (atendida via WhatsApp ou Instagram). No modelo físico (`sql/01_ddl.sql`), a especialização disjunta e total é implementada pelo padrão **Tabela por Subclasse** com **chave primária compartilhada via FK** (`cliente_pf.id_cliente` e `cliente_pj.id_cliente` referenciando `cliente.id_cliente` com `ON DELETE CASCADE ON UPDATE CASCADE`).
 
-#### Atributos
+#### Atributos (`Cliente`)
 | Atributo | Tipo | Obrigatório | Coluna no BD (`cliente`) e Regras |
 |---|---|---|---|
 | `-id` | `int` | Sim | `id_cliente` (`PK`, `AUTO_INCREMENT` iniciado em 1). |
-| `-nome` | `String` | Sim | `nome` (`VARCHAR(100)`), não vazio. |
+| `-tipoCliente` | `TipoCliente` | Sim | `tipo_cliente` (`ENUM('PF','PJ')`, `DEFAULT 'PF'`), discriminador da especialização. |
+| `-nome` | `String` | Sim | `nome` (`VARCHAR(100)`), nome de atendimento ou nome fantasia, não vazio (`ck_cliente_nome`). |
 | `-telefone` | `String` | Sim | `telefone` (`VARCHAR(20)`, `UNIQUE`), mínimo de 10 dígitos com DDD (10 ou 11 dígitos); unicidade comparada pelos dígitos (com ou sem máscara). |
 | `-instagram` | `String` | Não | `instagram` (`VARCHAR(60)`, `NULL`), perfil opcional do cliente. |
 
+#### Atributos (`ClientePF` — tabela `cliente_pf`)
+| Atributo | Tipo | Obrigatório | Coluna no BD (`cliente_pf`) e Regras |
+|---|---|---|---|
+| `-cpf` | `String` | Sim | `cpf` (`CHAR(14)`, `UNIQUE`, `CHECK` formato `000.000.000-00`). PK compartilhada `id_cliente` → `cliente.id_cliente`. |
+| `-dataNascimento` | `Date` | Não | `data_nascimento` (`DATE`, `NULL`, `CHECK >= '1900-01-01'`). |
+
+#### Atributos (`ClientePJ` — tabela `cliente_pj`)
+| Atributo | Tipo | Obrigatório | Coluna no BD (`cliente_pj`) e Regras |
+|---|---|---|---|
+| `-cnpj` | `String` | Sim | `cnpj` (`CHAR(18)`, `UNIQUE`, `CHECK` formato `00.000.000/0000-00`). PK compartilhada `id_cliente` → `cliente.id_cliente`. |
+| `-razaoSocial` | `String` | Sim | `razao_social` (`VARCHAR(120)`, `NOT NULL`, não vazio). |
+| `-nomeResponsavel` | `String` | Sim | `nome_responsavel` (`VARCHAR(100)`, `NOT NULL`, responsável pela retirada e assinatura do contrato). |
+
 #### Métodos
-| Método | Responsabilidade e Regras | RF / UC / RN / US |
+| Classe / Método | Responsabilidade e Regras | RF / UC / RN / US |
 |---|---|---|
-| `+atualizarDados(nome, telefone, instagram): void` | Altera nome, telefone (único no sistema) e perfil opcional do Instagram. | RF01, UC01, US001 |
-| `+possuiTelefoneValido(): boolean` | Valida se o telefone (WhatsApp) possui ao menos 10 dígitos com DDD e no máximo 20 caracteres. | RF01, US001 |
-| `+listarReservas(): List<Reserva>` | Retorna todas as reservas vinculadas ao cliente, da mais recente para a mais antiga. | RF07, UC06, US007 |
-| `+consultarOcorrencias(): List<Ocorrencia>` | Retorna o histórico de ocorrências associadas às reservas do cliente. | RF13, UC12, US013 |
+| `Cliente.atualizarDados(nome, telefone, instagram): void` | Altera nome, telefone (único no sistema) e perfil opcional do Instagram. | RF01, UC01, US001 |
+| `Cliente.possuiTelefoneValido(): boolean` | Valida se o telefone (WhatsApp) possui ao menos 10 dígitos com DDD e no máximo 20 caracteres. | RF01, US001 |
+| `Cliente.obterDocumento(): String` | Retorna o CPF (`ClientePF`) ou CNPJ (`ClientePJ`), equivalente à coluna `documento` da view `vw_cliente_completo`. | RF01, RF09, US001 |
+| `Cliente.listarReservas(): List<Reserva>` | Retorna todas as reservas vinculadas ao cliente, da mais recente para a mais antiga. | RF07, UC06, US007 |
+| `Cliente.consultarOcorrencias(): List<Ocorrencia>` | Retorna o histórico de ocorrências associadas às reservas do cliente. | RF13, UC12, US013 |
+| `ClientePF.validarCpf(): boolean` | Valida formato (`000.000.000-00`) e 11 dígitos do CPF (`ck_cliente_pf_cpf`). | RF01, US001 |
+| `ClientePF.ehAniversarianteMes(mes): boolean` | Verifica se `dataNascimento` cai no mês informado (ações de fidelidade). | RF01 |
+| `ClientePJ.validarCnpj(): boolean` | Valida formato (`00.000.000/0000-00`) e 14 dígitos do CNPJ (`ck_cliente_pj_cnpj`). | RF01, US001 |
+| `ClientePJ.alterarResponsavel(nomeResponsavel): void` | Atualiza o responsável autorizado pela retirada do material e assinatura do contrato. | RF01, RF09, RN04 |
 
 ---
 
@@ -361,12 +407,13 @@ Registra peça devolvida quebrada ou faltando, bloqueando sua disponibilidade at
 | `MomentoObservacao` | `ATENDIMENTO`, `RETIRADA`, `DEVOLUCAO` | RF06 — classificação das observações no detalhe da reserva. |
 | `TipoOcorrencia` | `QUEBRADA`, `FALTANDO` | RF12 — tipo do problema identificado na devolução (RN05). |
 | `FormaResolucao` | `CONSERTADA`, `REPOSTA` | RF14, RF15 — forma de encerramento da ocorrência (RN06). |
+| `TipoCliente` | `PF`, `PJ` | RF01 — discriminador da generalização/especialização de `Cliente` (`ClientePF` / `ClientePJ`). |
 
 ---
 
 ## 4. Decisões de Modelagem Respeitadas
 
-- **Sincronia com o diagrama oficial**: todas as 9 classes, 26 atributos, métodos e 4 enumerações aqui documentados estão refletidos no arquivo StarUML [diagrama_classes.mdj](diagrama_classes.mdj) e na imagem [classes.png](classes.png).
+- **Sincronia com o modelo físico**: todas as 11 classes (9 originais + subclasses `ClientePF` e `ClientePJ`) e 5 enumerações refletem fielmente `sql/01_ddl.sql` e `diagramas/modelo_logico_fisico_especificacao.md`. (O diagrama visual `.mdj`/`classes.png` e a engenharia reversa `modelo_fisico.png` no MySQL Workbench devem refletir a inclusão de `cliente_pf` e `cliente_pj`.)
 - **Chaves estrangeiras como associações**: no nível conceitual/UML, `id_cliente`, `id_reserva`, `id_peca` e `id_kit` são expressos pelas associações e composições, evitando poluição dos atributos de domínio (no banco físico viram FKs em `sql/01_ddl.sql`).
 - **Sem operações fora do escopo**: conforme definido na seção *Fora do escopo* dos requisitos, não foram criados atributos nem métodos de pagamento/cobrança financeira, gestão interna de conserto (fornecedor, prazo, custo), compra de peças, divulgação de kits nem cancelamento de reserva.
 - **Atributos derivados como métodos**: a disponibilidade (`calcularQuantidadeLivre`, `verificarDisponibilidade`) não é armazenada como atributo; é calculada dinamicamente pela regra **RN01**.

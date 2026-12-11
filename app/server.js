@@ -7,21 +7,37 @@ const fs = require("node:fs");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
 
-// Carrega app/.env localmente se existir (sem sobrescrever variáveis já definidas)
+// Carrega app/.env localmente se existir (suporta aspas e comentários inline)
+function limparValorEnv(bruto) {
+  const s = String(bruto ?? "").trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  const idxHash = s.search(/\s+#/);
+  return (idxHash >= 0 ? s.slice(0, idxHash) : s).trim();
+}
+
 const envPath = path.join(__dirname, ".env");
 if (fs.existsSync(envPath)) {
   for (const linha of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const m = linha.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    const t = linha.trim();
+    if (!t || t.startsWith("#")) continue;
+    const m = t.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
     if (!m || process.env[m[1]] !== undefined) continue;
-    process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+    process.env[m[1]] = limparValorEnv(m[2]);
   }
 }
+
+const portaValida = (v, padrao) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : padrao;
+};
 
 // Ajuste aqui (ou por variáveis de ambiente / app/.env) os dados do seu MySQL
 const DB_NAME = process.env.DB_NAME || "pegue_e_monte";
 const db = mysql.createPool({
   host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 3306),
+  port: portaValida(process.env.DB_PORT, 3306),
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD ?? "",
   database: DB_NAME,
@@ -31,9 +47,12 @@ const db = mysql.createPool({
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+const MAX_VALOR_OCORRENCIA = 99999999.99; // DECIMAL(10,2)
+const STATUS_VALIDOS = new Set(["RESERVADA", "RETIRADA", "DEVOLVIDA", "DEVOLVIDA_COM_OCORRENCIA"]);
 const MOMENTOS_VALIDOS = new Set(["ATENDIMENTO", "RETIRADA", "DEVOLUCAO"]);
 const TIPOS_OCORRENCIA = new Set(["QUEBRADA", "FALTANDO"]);
 const FORMAS_RESOLUCAO = new Set(["CONSERTADA", "REPOSTA"]);
+const TIPOS_CLIENTE = new Set(["PF", "PJ"]);
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -55,15 +74,25 @@ const MIME_TYPES = {
 const falha = (status, msg) => Object.assign(new Error(msg), { status });
 
 const paraIntPositivo = v => {
+  if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
 const paraIntNaoNegativo = v => {
-  if (v === "" || v === null || v === undefined) return null;
+  if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
   const n = Number(v);
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
+
+function paraValorMonetario(v) {
+  if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > MAX_VALOR_OCORRENCIA) return null;
+  const centavos = Math.round(n * 100);
+  if (Math.abs(n * 100 - centavos) > 1e-6) return null;
+  return centavos / 100;
+}
 
 // Datas chegam como texto; normaliza para o formato do MySQL e recusa datas inexistentes
 function dataReal(ano, mes, dia) {
@@ -83,30 +112,133 @@ function paraDataHora(v) {
   return `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6] || "00"}`;
 }
 
+// Normaliza dígitos de telefone BR (remove +55 se vier colado do WhatsApp com 12/13 dígitos)
+const digitosBr = v => {
+  const s = String(v || "").trim();
+  const d = s.replace(/\D/g, "");
+  if ((s.startsWith("+55") || d.startsWith("55")) && (d.length === 12 || d.length === 13)) {
+    return d.slice(2);
+  }
+  return d;
+};
+
+const formatarTelefoneBr = d =>
+  d.length === 11
+    ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+    : d.length === 10
+      ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+      : d;
+
+const formatarCpf = d => `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9, 11)}`;
+const formatarCnpj = d => `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12, 14)}`;
+
+function validarDadosCliente(body) {
+  const tipo_cliente = String(body?.tipo_cliente || "PF").trim().toUpperCase();
+  if (!TIPOS_CLIENTE.has(tipo_cliente)) {
+    throw falha(400, "Tipo de cliente inválido. Use PF ou PJ.");
+  }
+  const nome = String(body?.nome || "").trim();
+  const telBruto = String(body?.telefone || "").trim();
+  const instagram = String(body?.instagram || "").trim() || null;
+  if (!nome || !telBruto) throw falha(400, "Nome e telefone são obrigatórios.");
+  if (nome.length > 100) throw falha(400, "O nome pode ter no máximo 100 caracteres.");
+  if (instagram && instagram.length > 60) throw falha(400, "O Instagram pode ter no máximo 60 caracteres.");
+  const dig = digitosBr(telBruto);
+  if (dig.length < 10 || dig.length > 11) {
+    throw falha(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
+  }
+  const telefone = telBruto.length <= 20 && !telBruto.startsWith("+55") ? telBruto : formatarTelefoneBr(dig);
+  if (telefone.length > 20) throw falha(400, "O telefone pode ter no máximo 20 caracteres.");
+
+  if (tipo_cliente === "PF") {
+    const cpfDig = String(body?.cpf || "").replace(/\D/g, "");
+    if (cpfDig.length !== 11) {
+      throw falha(400, "Informe um CPF válido com 11 dígitos.");
+    }
+    const cpf = formatarCpf(cpfDig);
+    let data_nascimento = null;
+    if (body?.data_nascimento !== undefined && body?.data_nascimento !== null && String(body.data_nascimento).trim() !== "") {
+      data_nascimento = paraData(body.data_nascimento);
+      if (!data_nascimento || data_nascimento < "1900-01-01") {
+        throw falha(400, "Informe uma data de nascimento válida (AAAA-MM-DD, a partir de 1900).");
+      }
+    }
+    return {
+      tipo_cliente,
+      nome,
+      telefone,
+      instagram,
+      dig,
+      documento: cpf,
+      cpf,
+      data_nascimento,
+      cnpj: null,
+      razao_social: null,
+      nome_responsavel: null,
+    };
+  }
+
+  const cnpjDig = String(body?.cnpj || "").replace(/\D/g, "");
+  if (cnpjDig.length !== 14) {
+    throw falha(400, "Informe um CNPJ válido com 14 dígitos.");
+  }
+  const cnpj = formatarCnpj(cnpjDig);
+  const razao_social = String(body?.razao_social || "").trim();
+  const nome_responsavel = String(body?.nome_responsavel || "").trim();
+  if (!razao_social) throw falha(400, "A razão social é obrigatória para Pessoa Jurídica.");
+  if (razao_social.length > 120) throw falha(400, "A razão social pode ter no máximo 120 caracteres.");
+  if (!nome_responsavel) throw falha(400, "O nome do responsável é obrigatório para Pessoa Jurídica.");
+  if (nome_responsavel.length > 100) throw falha(400, "O nome do responsável pode ter no máximo 100 caracteres.");
+
+  return {
+    tipo_cliente,
+    nome,
+    telefone,
+    instagram,
+    dig,
+    documento: cnpj,
+    cpf: null,
+    data_nascimento: null,
+    cnpj,
+    razao_social,
+    nome_responsavel,
+  };
+}
+
+function extrairNumeroBusca(texto) {
+  const limpo = String(texto || "").trim();
+  const m = /^(?:n[º°o]?\s*|#\s*)?0*(\d+)$/i.exec(limpo);
+  return m ? Number(m[1]) : null;
+}
+
 function aplicarCors(req, res) {
   const origemReq = req.headers.origin;
   const permitidas = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(",").map(s => s.trim()).filter(Boolean)
     : null;
 
-  if (!permitidas) {
-    res.setHeader("Access-Control-Allow-Origin", origemReq || "*");
-  } else if (origemReq && permitidas.includes(origemReq)) {
+  if (permitidas) {
+    if (origemReq && permitidas.includes(origemReq)) {
+      res.setHeader("Access-Control-Allow-Origin", origemReq);
+      res.setHeader("Vary", "Origin");
+    }
+  } else if (origemReq && (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origemReq) || origemReq === "null")) {
     res.setHeader("Access-Control-Allow-Origin", origemReq);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
-function enviarJson(res, status, dados) {
+function enviarJson(res, status, dados, omitirCorpo = false, cabecalhosExtras = {}) {
   const payload = JSON.stringify(dados);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
     "Cache-Control": "no-store",
+    ...cabecalhosExtras,
   });
-  res.end(payload);
+  res.end(omitirCorpo ? undefined : payload);
 }
 
 function lerJson(req) {
@@ -139,13 +271,13 @@ function lerJson(req) {
   });
 }
 
-function servirArquivoEstatico(pathname, res) {
+function servirArquivoEstatico(pathname, res, isHead = false) {
   let decoded;
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Caminho inválido.");
+    res.end(isHead ? undefined : "Caminho inválido.");
     return;
   }
 
@@ -154,19 +286,39 @@ function servirArquivoEstatico(pathname, res) {
 
   // Proteção contra path traversal fora de app/public
   const prefixoPublic = PUBLIC_DIR.endsWith(path.sep) ? PUBLIC_DIR : PUBLIC_DIR + path.sep;
-  if (caminhoAbsoluto !== PUBLIC_DIR && !caminhoAbsoluto.startsWith(prefixoPublic)) {
+  if (
+    caminhoAbsoluto.toLowerCase() !== PUBLIC_DIR.toLowerCase() &&
+    !caminhoAbsoluto.toLowerCase().startsWith(prefixoPublic.toLowerCase())
+  ) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Acesso negado.");
+    res.end(isHead ? undefined : "Acesso negado.");
     return;
   }
 
   fs.stat(caminhoAbsoluto, (err, stat) => {
     if (err) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Arquivo não encontrado.");
+      res.end(isHead ? undefined : "Arquivo não encontrado.");
       return;
     }
     const alvo = stat.isDirectory() ? path.join(caminhoAbsoluto, "index.html") : caminhoAbsoluto;
+    if (isHead) {
+      fs.stat(alvo, (stErr, alvoStat) => {
+        if (stErr) {
+          res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end();
+          return;
+        }
+        const ext = path.extname(alvo).toLowerCase();
+        res.writeHead(200, {
+          "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+          "Content-Length": alvoStat.size,
+          "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+        });
+        res.end();
+      });
+      return;
+    }
     fs.readFile(alvo, (readErr, conteudo) => {
       if (readErr) {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -188,10 +340,21 @@ function traduzirErroSql(err) {
   if (err.status) return err;
   if (err.code === "ER_DUP_ENTRY") return falha(409, "Já existe um registro com esses dados.");
   if (err.code === "ER_CHECK_CONSTRAINT_VIOLATED") return falha(400, "Os dados informados violam uma regra de validação.");
-  if (err.code === "ER_NO_REFERENCED_ROW_2") return falha(400, "Registro relacionado não encontrado.");
+  if (err.code === "ER_NO_REFERENCED_ROW_2" || err.code === "ER_NO_REFERENCED_ROW") {
+    return falha(400, "Registro relacionado não encontrado.");
+  }
+  if (err.code === "ER_ROW_IS_REFERENCED_2" || err.code === "ER_ROW_IS_REFERENCED") {
+    return falha(409, "Este registro possui vínculo histórico e não pode ser removido.");
+  }
   if (err.code === "ER_DATA_TOO_LONG") return falha(400, "Um dos campos excedeu o tamanho máximo permitido.");
+  if (err.code === "ER_WARN_DATA_OUT_OF_RANGE") {
+    return falha(400, "Um dos valores numéricos excedeu o limite permitido.");
+  }
   if (err.code === "ER_TRUNCATED_WRONG_VALUE" || err.code === "ER_WRONG_VALUE") {
     return falha(400, "Um dos valores informados está em formato inválido.");
+  }
+  if (err.code === "ER_LOCK_DEADLOCK" || err.code === "ER_LOCK_WAIT_TIMEOUT") {
+    return falha(503, "Outra operação está atualizando os mesmos itens no momento. Tente novamente.");
   }
   if (["ECONNREFUSED", "ER_ACCESS_DENIED_ERROR", "ER_ACCESS_DENIED_NO_PASSWORD_ERROR", "ER_BAD_DB_ERROR"].includes(err.code)) {
     return falha(503, "Não foi possível conectar ao banco de dados MySQL.");
@@ -199,22 +362,35 @@ function traduzirErroSql(err) {
   return err;
 }
 
-// Telefone comparado só pelos dígitos: "(81) 99812-4501" e "81998124501" são o mesmo número
-const digitos = v => String(v || "").replace(/\D/g, "");
-
-async function telefoneEmUso(telefone, ignorarId = 0) {
-  const [rows] = await db.query(
-    "SELECT nome FROM cliente WHERE REGEXP_REPLACE(telefone, '[^0-9]', '') = ? AND id_cliente <> ? LIMIT 1",
-    [digitos(telefone), ignorarId]
+async function telefoneEmUso(conn, dig, ignorarId = 0) {
+  const [rows] = await conn.query(
+    `SELECT nome, telefone FROM cliente WHERE id_cliente <> ?`,
+    [ignorarId]
   );
-  return rows[0]?.nome || null;
+  const conflito = rows.find(r => digitosBr(r.telefone) === dig);
+  return conflito?.nome || null;
+}
+
+async function documentoEmUso(conn, tipo_cliente, documento, ignorarId = 0) {
+  if (tipo_cliente === "PF") {
+    const [[row]] = await conn.query(
+      `SELECT c.nome FROM cliente_pf pf JOIN cliente c ON c.id_cliente = pf.id_cliente
+       WHERE pf.cpf = ? AND pf.id_cliente <> ?`,
+      [documento, ignorarId]
+    );
+    return row?.nome || null;
+  }
+  const [[row]] = await conn.query(
+    `SELECT c.nome FROM cliente_pj pj JOIN cliente c ON c.id_cliente = pj.id_cliente
+     WHERE pj.cnpj = ? AND pj.id_cliente <> ?`,
+    [documento, ignorarId]
+  );
+  return row?.nome || null;
 }
 
 // Maior quantidade da peça comprometida ao mesmo tempo em reservas ativas.
-// O pico sempre acontece no início de alguma reserva, então basta somar, para
-// cada reserva, as que estão em andamento no instante da sua retirada.
-async function picoReservado(id_peca) {
-  const [[r]] = await db.query(`
+async function picoReservado(conn, id_peca) {
+  const [[r]] = await conn.query(`
     SELECT COALESCE(MAX(t.total), 0) AS pico FROM (
       SELECT r1.id_reserva, SUM(ir2.quantidade) AS total
       FROM reserva r1
@@ -260,6 +436,88 @@ async function saldo(conn, inicio, fim) {
   });
 }
 
+// Identifica reservas RESERVADA cujo saldo de alguma peça ficou comprometido (< 0)
+// porque outra festa devolveu peça quebrada/faltando após o agendamento (RN01)
+async function detectarReservasComprometidas(conn, filtroPecas = null) {
+  const [ativas] = await conn.query(`
+    SELECT r.id_reserva, r.data_festa, r.data_hora_retirada, r.data_hora_devolucao, r.status,
+           c.nome AS cliente, c.telefone
+    FROM reserva r JOIN cliente c ON c.id_cliente = r.id_cliente
+    WHERE r.status IN ('RESERVADA','RETIRADA')
+    ORDER BY r.data_hora_retirada`);
+  if (!ativas.length) return [];
+
+  const idsAtivas = ativas.map(a => Number(a.id_reserva));
+  const [itens] = await conn.query(`
+    SELECT ir.id_reserva, ir.id_peca, SUM(ir.quantidade) AS qtd, p.descricao, p.quantidade_estoque AS estoque,
+           COALESCE(v.qtd_em_ocorrencia, 0) AS em_ocorrencia
+    FROM item_reserva ir
+    JOIN peca p ON p.id_peca = ir.id_peca
+    LEFT JOIN vw_peca_indisponivel v ON v.id_peca = p.id_peca
+    WHERE ir.id_reserva IN (?)
+    GROUP BY ir.id_reserva, ir.id_peca, p.descricao, p.quantidade_estoque, v.qtd_em_ocorrencia`, [idsAtivas]);
+
+  const porReserva = {};
+  for (const it of itens) {
+    (porReserva[it.id_reserva] ??= []).push({
+      id_peca: Number(it.id_peca),
+      qtd: Number(it.qtd),
+      descricao: it.descricao,
+      estoque: Number(it.estoque),
+      em_ocorrencia: Number(it.em_ocorrencia),
+    });
+  }
+
+  const filtroSet = filtroPecas?.length ? new Set(filtroPecas.map(Number)) : null;
+  const conflitos = [];
+
+  for (const r of ativas) {
+    if (r.status !== "RESERVADA") continue;
+    const meusItens = porReserva[r.id_reserva] || [];
+    const sobrepostas = ativas.filter(o =>
+      o.data_hora_retirada < r.data_hora_devolucao && o.data_hora_devolucao > r.data_hora_retirada
+    );
+    const instantes = [...new Set(sobrepostas.map(o =>
+      o.data_hora_retirada < r.data_hora_retirada ? r.data_hora_retirada : o.data_hora_retirada
+    ))];
+
+    const pecasEmRisco = [];
+    for (const item of meusItens) {
+      if (filtroSet && !filtroSet.has(item.id_peca)) continue;
+      let pico = 0;
+      for (const inst of instantes) {
+        const soma = sobrepostas
+          .filter(o => o.data_hora_retirada <= inst && o.data_hora_devolucao > inst)
+          .reduce((acc, o) => {
+            const achou = (porReserva[o.id_reserva] || []).find(x => x.id_peca === item.id_peca);
+            return acc + (achou ? achou.qtd : 0);
+          }, 0);
+        if (soma > pico) pico = soma;
+      }
+      const faltamUnidades = pico + item.em_ocorrencia - item.estoque;
+      if (faltamUnidades > 0) {
+        pecasEmRisco.push({
+          id_peca: item.id_peca,
+          descricao: item.descricao,
+          faltam: faltamUnidades,
+          em_ocorrencia: item.em_ocorrencia,
+        });
+      }
+    }
+    if (pecasEmRisco.length) {
+      conflitos.push({
+        id_reserva: Number(r.id_reserva),
+        cliente: r.cliente,
+        telefone: r.telefone,
+        data_festa: r.data_festa,
+        data_hora_retirada: r.data_hora_retirada,
+        pecas: pecasEmRisco,
+      });
+    }
+  }
+  return conflitos;
+}
+
 function normalizarPecasKit(pecas) {
   if (!Array.isArray(pecas) || pecas.length === 0) {
     throw falha(400, "Informe o nome e ao menos uma peça.");
@@ -279,6 +537,26 @@ function normalizarPecasKit(pecas) {
     lista.push({ id_peca, quantidade });
   }
   return lista;
+}
+
+async function validarEstoquePecasKit(conn, pecas) {
+  const ids = pecas.map(p => p.id_peca);
+  const [rows] = await conn.query(
+    "SELECT id_peca, descricao, quantidade_estoque FROM peca WHERE id_peca IN (?)",
+    [ids]
+  );
+  if (rows.length !== ids.length) {
+    throw falha(400, "Peça não encontrada no cadastro.");
+  }
+  const mapa = Object.fromEntries(rows.map(r => [Number(r.id_peca), r]));
+  const avisos = [];
+  for (const p of pecas) {
+    const est = Number(mapa[p.id_peca].quantidade_estoque);
+    if (p.quantidade > est) {
+      avisos.push(`${mapa[p.id_peca].descricao} pede ${p.quantidade}× no kit, mas o estoque total atual é ${est}×.`);
+    }
+  }
+  return avisos;
 }
 
 // ---------------------------------------------------------------------
@@ -310,7 +588,7 @@ const rotas = [
         const p = livre[c.id_peca];
         const qtd = Number(c.quantidade);
         if (p && p.livre < qtd) {
-          kits[c.id_kit].faltam.push(`${p.descricao} (precisa ${qtd}, livre ${p.livre})`);
+          kits[c.id_kit].faltam.push(`${p.descricao} (precisa ${qtd}, livre ${Math.max(0, p.livre)})`);
         }
       }
     }
@@ -335,6 +613,7 @@ const rotas = [
       FROM reserva r JOIN cliente c ON c.id_cliente = r.id_cliente
       WHERE r.status = 'RETIRADA' ORDER BY r.data_hora_devolucao LIMIT 5`);
     const [[abertas]] = await db.query("SELECT COUNT(*) AS qtd FROM ocorrencia WHERE resolvida = FALSE");
+    const alertasConflito = await detectarReservasComprometidas(db);
     return {
       status: 200,
       data: {
@@ -342,16 +621,20 @@ const rotas = [
         proximas: proximas.map(p => ({ ...p, id_reserva: Number(p.id_reserva) })),
         devolucoes: devolucoes.map(d => ({ ...d, id_reserva: Number(d.id_reserva) })),
         ocorrenciasAbertas: Number(abertas.qtd),
+        alertasConflito,
       },
     };
   }],
 
-  // Clientes (RF01)
+  // Clientes (RF01 + Especialização cliente_pf / cliente_pj via vw_cliente_completo)
   ["GET", /^\/api\/clientes$/, async () => {
     const [rows] = await db.query(`
-      SELECT c.*, COUNT(r.id_reserva) AS reservas
-      FROM cliente c LEFT JOIN reserva r ON r.id_cliente = c.id_cliente
-      GROUP BY c.id_cliente ORDER BY c.nome`);
+      SELECT vc.*, COUNT(r.id_reserva) AS reservas
+      FROM vw_cliente_completo vc
+      LEFT JOIN reserva r ON r.id_cliente = vc.id_cliente
+      GROUP BY vc.id_cliente, vc.tipo_cliente, vc.nome, vc.telefone, vc.instagram,
+               vc.documento, vc.cpf, vc.data_nascimento, vc.cnpj, vc.razao_social, vc.nome_responsavel
+      ORDER BY vc.nome`);
     return {
       status: 200,
       data: rows.map(c => ({
@@ -363,46 +646,113 @@ const rotas = [
   }],
 
   ["POST", /^\/api\/clientes$/, async ({ body }) => {
-    const nome = String(body.nome || "").trim();
-    const telefone = String(body.telefone || "").trim();
-    const instagram = String(body.instagram || "").trim() || null;
-    if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
-    if (digitos(telefone).length < 10) throw falha(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
-    const dono = await telefoneEmUso(telefone);
-    if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
+    const dados = validarDadosCliente(body);
+    const conn = await db.getConnection();
     try {
-      const [r] = await db.query(
-        "INSERT INTO cliente (nome, telefone, instagram) VALUES (?, ?, ?)",
-        [nome, telefone, instagram]
+      await conn.beginTransaction();
+      await conn.query("SELECT id_cliente FROM cliente FOR UPDATE");
+      const dono = await telefoneEmUso(conn, dados.dig);
+      if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
+      const donoDoc = await documentoEmUso(conn, dados.tipo_cliente, dados.documento);
+      if (donoDoc) {
+        throw falha(409, `Já existe cliente com esse ${dados.tipo_cliente === "PF" ? "CPF" : "CNPJ"} (${donoDoc}).`);
+      }
+      const [r] = await conn.query(
+        "INSERT INTO cliente (tipo_cliente, nome, telefone, instagram) VALUES (?, ?, ?, ?)",
+        [dados.tipo_cliente, dados.nome, dados.telefone, dados.instagram]
       );
-      return { status: 201, data: { id_cliente: Number(r.insertId) } };
+      const id = Number(r.insertId);
+      if (dados.tipo_cliente === "PF") {
+        await conn.query(
+          "INSERT INTO cliente_pf (id_cliente, cpf, data_nascimento) VALUES (?, ?, ?)",
+          [id, dados.cpf, dados.data_nascimento]
+        );
+      } else {
+        await conn.query(
+          "INSERT INTO cliente_pj (id_cliente, cnpj, razao_social, nome_responsavel) VALUES (?, ?, ?, ?)",
+          [id, dados.cnpj, dados.razao_social, dados.nome_responsavel]
+        );
+      }
+      await conn.commit();
+      return {
+        status: 201,
+        data: {
+          id_cliente: id,
+          tipo_cliente: dados.tipo_cliente,
+          telefone: dados.telefone,
+          documento: dados.documento,
+          cpf: dados.cpf,
+          data_nascimento: dados.data_nascimento,
+          cnpj: dados.cnpj,
+          razao_social: dados.razao_social,
+          nome_responsavel: dados.nome_responsavel,
+        },
+      };
     } catch (e) {
-      if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe cliente com esse telefone.");
+      await conn.rollback();
+      if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe cliente com esse telefone ou documento.");
       throw e;
+    } finally {
+      conn.release();
     }
   }],
 
   ["PUT", /^\/api\/clientes\/([^/]+)$/, async ({ params, body }) => {
     const id = paraIntPositivo(params[0]);
     if (!id) throw falha(400, "Identificador de cliente inválido.");
-    const nome = String(body.nome || "").trim();
-    const telefone = String(body.telefone || "").trim();
-    const instagram = String(body.instagram || "").trim() || null;
-    if (!nome || !telefone) throw falha(400, "Nome e telefone são obrigatórios.");
-    if (digitos(telefone).length < 10) throw falha(400, "Informe um telefone válido, com DDD (10 ou 11 dígitos).");
-    const dono = await telefoneEmUso(telefone, id);
-    if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
+    const dados = validarDadosCliente(body);
+    const conn = await db.getConnection();
     try {
-      const [r] = await db.query(
-        "UPDATE cliente SET nome = ?, telefone = ?, instagram = ? WHERE id_cliente = ?",
-        [nome, telefone, instagram, id]
+      await conn.beginTransaction();
+      const [[existe]] = await conn.query("SELECT id_cliente FROM cliente WHERE id_cliente = ? FOR UPDATE", [id]);
+      if (!existe) throw falha(404, "Cliente não encontrado.");
+      const dono = await telefoneEmUso(conn, dados.dig, id);
+      if (dono) throw falha(409, `Já existe cliente com esse telefone (${dono}).`);
+      const donoDoc = await documentoEmUso(conn, dados.tipo_cliente, dados.documento, id);
+      if (donoDoc) {
+        throw falha(409, `Já existe cliente com esse ${dados.tipo_cliente === "PF" ? "CPF" : "CNPJ"} (${donoDoc}).`);
+      }
+      await conn.query(
+        "UPDATE cliente SET tipo_cliente = ?, nome = ?, telefone = ?, instagram = ? WHERE id_cliente = ?",
+        [dados.tipo_cliente, dados.nome, dados.telefone, dados.instagram, id]
       );
-      if (r.affectedRows === 0) throw falha(404, "Cliente não encontrado.");
+      if (dados.tipo_cliente === "PF") {
+        await conn.query("DELETE FROM cliente_pj WHERE id_cliente = ?", [id]);
+        await conn.query(
+          `INSERT INTO cliente_pf (id_cliente, cpf, data_nascimento) VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE cpf = VALUES(cpf), data_nascimento = VALUES(data_nascimento)`,
+          [id, dados.cpf, dados.data_nascimento]
+        );
+      } else {
+        await conn.query("DELETE FROM cliente_pf WHERE id_cliente = ?", [id]);
+        await conn.query(
+          `INSERT INTO cliente_pj (id_cliente, cnpj, razao_social, nome_responsavel) VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE cnpj = VALUES(cnpj), razao_social = VALUES(razao_social), nome_responsavel = VALUES(nome_responsavel)`,
+          [id, dados.cnpj, dados.razao_social, dados.nome_responsavel]
+        );
+      }
+      await conn.commit();
+      return {
+        status: 200,
+        data: {
+          ok: true,
+          tipo_cliente: dados.tipo_cliente,
+          telefone: dados.telefone,
+          documento: dados.documento,
+          cpf: dados.cpf,
+          data_nascimento: dados.data_nascimento,
+          cnpj: dados.cnpj,
+          razao_social: dados.razao_social,
+          nome_responsavel: dados.nome_responsavel,
+        },
+      };
     } catch (e) {
-      if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe cliente com esse telefone.");
+      await conn.rollback();
+      if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe cliente com esse telefone ou documento.");
       throw e;
+    } finally {
+      conn.release();
     }
-    return { status: 200, data: { ok: true } };
   }],
 
   // Peças (RF02)
@@ -425,6 +775,7 @@ const rotas = [
     const descricao = String(body.descricao || "").trim();
     const qtd = paraIntNaoNegativo(body.quantidade_estoque);
     if (!descricao || qtd === null) throw falha(400, "Informe descrição e estoque inteiro (0 ou mais).");
+    if (descricao.length > 150) throw falha(400, "A descrição da peça pode ter no máximo 150 caracteres.");
     try {
       const [r] = await db.query(
         "INSERT INTO peca (descricao, quantidade_estoque) VALUES (?, ?)",
@@ -443,31 +794,56 @@ const rotas = [
     const descricao = String(body.descricao || "").trim();
     const qtd = paraIntNaoNegativo(body.quantidade_estoque);
     if (!descricao || qtd === null) throw falha(400, "Informe descrição e estoque inteiro (0 ou mais).");
-    // RN01: o estoque não pode ficar menor do que o já comprometido em reservas ativas
-    // somado ao que está preso em ocorrências em aberto
-    const pico = await picoReservado(id);
-    const [[oc]] = await db.query("SELECT COALESCE(SUM(quantidade), 0) AS q FROM ocorrencia WHERE id_peca = ? AND resolvida = FALSE", [id]);
-    const minimo = pico + Number(oc.q);
-    if (qtd < minimo) {
-      throw falha(409, `O estoque não pode ficar abaixo de ${minimo}: há ${pico} em reservas ativas no mesmo período e ${Number(oc.q)} em ocorrências em aberto.`);
-    }
+    if (descricao.length > 150) throw falha(400, "A descrição da peça pode ter no máximo 150 caracteres.");
+
+    const conn = await db.getConnection();
     try {
-      const [r] = await db.query(
+      await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+      await conn.beginTransaction();
+      const [[existe]] = await conn.query("SELECT id_peca FROM peca WHERE id_peca = ? FOR UPDATE", [id]);
+      if (!existe) throw falha(404, "Peça não encontrada.");
+
+      // RN01: estoque não pode ficar abaixo do pico reservado + ocorrências em aberto
+      const pico = await picoReservado(conn, id);
+      const [[oc]] = await conn.query(
+        "SELECT COALESCE(SUM(quantidade), 0) AS q FROM ocorrencia WHERE id_peca = ? AND resolvida = FALSE",
+        [id]
+      );
+      const minimo = pico + Number(oc.q);
+      if (qtd < minimo) {
+        throw falha(409, `O estoque não pode ficar abaixo de ${minimo}: há ${pico} em reservas ativas no mesmo período e ${Number(oc.q)} em ocorrências em aberto.`);
+      }
+
+      await conn.query(
         "UPDATE peca SET descricao = ?, quantidade_estoque = ? WHERE id_peca = ?",
         [descricao, qtd, id]
       );
-      if (r.affectedRows === 0) throw falha(404, "Peça não encontrada.");
+      const [kitsAfetados] = await conn.query(
+        `SELECT k.nome, ik.quantidade FROM item_kit ik JOIN kit k ON k.id_kit = ik.id_kit
+         WHERE ik.id_peca = ? AND ik.quantidade > ? ORDER BY k.nome`,
+        [id, qtd]
+      );
+      await conn.commit();
+      return {
+        status: 200,
+        data: {
+          ok: true,
+          avisos: kitsAfetados.map(k => `${k.nome} precisa de ${k.quantidade}× desta peça (estoque atual: ${qtd}×).`),
+        },
+      };
     } catch (e) {
+      await conn.rollback();
       if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe peça com essa descrição.");
       throw e;
+    } finally {
+      conn.release();
     }
-    return { status: 200, data: { ok: true } };
   }],
 
   // Kits (RF03 / RN02)
   ["GET", /^\/api\/kits$/, async () => {
     const [rows] = await db.query(`
-      SELECT k.id_kit, k.nome, p.id_peca, p.descricao, ik.quantidade
+      SELECT k.id_kit, k.nome, p.id_peca, p.descricao, p.quantidade_estoque, ik.quantidade
       FROM kit k LEFT JOIN item_kit ik ON ik.id_kit = k.id_kit LEFT JOIN peca p ON p.id_peca = ik.id_peca
       ORDER BY k.nome, p.descricao`);
     const kits = {};
@@ -478,6 +854,7 @@ const rotas = [
           id_peca: Number(r.id_peca),
           descricao: r.descricao,
           quantidade: Number(r.quantidade),
+          estoque: Number(r.quantidade_estoque),
         });
       }
     }
@@ -487,12 +864,14 @@ const rotas = [
   ["POST", /^\/api\/kits$/, async ({ body }) => {
     const nome = String(body.nome || "").trim();
     if (!nome) throw falha(400, "Informe o nome e ao menos uma peça.");
+    if (nome.length > 80) throw falha(400, "O nome do kit pode ter no máximo 80 caracteres.");
     const pecas = normalizarPecasKit(body.pecas);
     const conn = await db.getConnection();
     try {
       await conn.beginTransaction();
       const [dup] = await conn.query("SELECT 1 FROM kit WHERE nome = ?", [nome]);
       if (dup.length) throw falha(409, "Já existe kit com esse nome.");
+      const avisos = await validarEstoquePecasKit(conn, pecas);
       const [k] = await conn.query("INSERT INTO kit (nome) VALUES (?)", [nome]);
       for (const p of pecas) {
         await conn.query(
@@ -501,7 +880,7 @@ const rotas = [
         );
       }
       await conn.commit();
-      return { status: 201, data: { id_kit: Number(k.insertId) } };
+      return { status: 201, data: { id_kit: Number(k.insertId), avisos } };
     } catch (e) {
       await conn.rollback();
       if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe kit com esse nome.");
@@ -518,12 +897,14 @@ const rotas = [
     if (!id) throw falha(400, "Identificador de kit inválido.");
     const nome = String(body.nome || "").trim();
     if (!nome) throw falha(400, "Informe o nome e ao menos uma peça.");
+    if (nome.length > 80) throw falha(400, "O nome do kit pode ter no máximo 80 caracteres.");
     const pecas = normalizarPecasKit(body.pecas);
     const conn = await db.getConnection();
     try {
       await conn.beginTransaction();
       const [[existe]] = await conn.query("SELECT id_kit FROM kit WHERE id_kit = ? FOR UPDATE", [id]);
       if (!existe) throw falha(404, "Kit não encontrado.");
+      const avisos = await validarEstoquePecasKit(conn, pecas);
       await conn.query("UPDATE kit SET nome = ? WHERE id_kit = ?", [nome, id]);
       await conn.query("DELETE FROM item_kit WHERE id_kit = ?", [id]);
       for (const p of pecas) {
@@ -533,7 +914,7 @@ const rotas = [
         );
       }
       await conn.commit();
-      return { status: 200, data: { ok: true } };
+      return { status: 200, data: { ok: true, avisos } };
     } catch (e) {
       await conn.rollback();
       if (e.code === "ER_DUP_ENTRY") throw falha(409, "Já existe kit com esse nome.");
@@ -547,18 +928,53 @@ const rotas = [
   ["GET", /^\/api\/reservas$/, async ({ query }) => {
     const { status, cliente, inicio, fim, id_cliente } = query;
     const where = [], args = [];
-    if (status) { where.push("r.status = ?"); args.push(status); }
-    if (id_cliente) { where.push("r.id_cliente = ?"); args.push(id_cliente); }
-    if (cliente) { where.push("c.nome LIKE ?"); args.push(`%${cliente}%`); }
-    if (inicio) { where.push("r.data_festa >= ?"); args.push(inicio); }
-    if (fim) { where.push("r.data_festa <= ?"); args.push(fim); }
+    if (status !== undefined && status !== "") {
+      if (!STATUS_VALIDOS.has(status)) throw falha(400, "Status de filtro inválido.");
+      where.push("r.status = ?");
+      args.push(status);
+    }
+    if (id_cliente !== undefined && id_cliente !== "") {
+      const cid = paraIntPositivo(id_cliente);
+      if (!cid) throw falha(400, "Identificador de cliente inválido.");
+      where.push("r.id_cliente = ?");
+      args.push(cid);
+    }
+    if (cliente !== undefined && String(cliente).trim() !== "") {
+      const termo = String(cliente).trim();
+      const numReserva = extrairNumeroBusca(termo);
+      if (numReserva) {
+        where.push("(vc.nome LIKE ? OR vc.razao_social LIKE ? OR vc.documento LIKE ? OR r.id_reserva = ?)");
+        args.push(`%${termo}%`, `%${termo}%`, `%${termo}%`, numReserva);
+      } else {
+        where.push("(vc.nome LIKE ? OR vc.razao_social LIKE ? OR vc.documento LIKE ?)");
+        args.push(`%${termo}%`, `%${termo}%`, `%${termo}%`);
+      }
+    }
+    let dtIni = null, dtFim = null;
+    if (inicio !== undefined && inicio !== "") {
+      dtIni = paraData(inicio);
+      if (!dtIni) throw falha(400, "Data inicial inválida. Use AAAA-MM-DD.");
+      where.push("r.data_festa >= ?");
+      args.push(dtIni);
+    }
+    if (fim !== undefined && fim !== "") {
+      dtFim = paraData(fim);
+      if (!dtFim) throw falha(400, "Data final inválida. Use AAAA-MM-DD.");
+      where.push("r.data_festa <= ?");
+      args.push(dtFim);
+    }
+    if (dtIni && dtFim && dtFim < dtIni) {
+      throw falha(400, "A data final do filtro não pode ser anterior à data inicial.");
+    }
+
     const [rows] = await db.query(`
-      SELECT r.*, c.nome AS cliente, c.telefone,
+      SELECT r.*, vc.nome AS cliente, vc.tipo_cliente, vc.documento, vc.razao_social, vc.nome_responsavel,
+             vc.telefone, vc.instagram,
              (SELECT COALESCE(SUM(ir.quantidade), 0) FROM item_reserva ir WHERE ir.id_reserva = r.id_reserva) AS total_pecas,
              (SELECT GROUP_CONCAT(DISTINCT k.nome SEPARATOR ', ') FROM item_reserva ir JOIN kit k ON k.id_kit = ir.id_kit
               WHERE ir.id_reserva = r.id_reserva) AS kits,
              (SELECT COUNT(*) FROM item_reserva ir WHERE ir.id_reserva = r.id_reserva AND ir.id_kit IS NULL) AS avulsas
-      FROM reserva r JOIN cliente c ON c.id_cliente = r.id_cliente
+      FROM reserva r JOIN vw_cliente_completo vc ON vc.id_cliente = r.id_cliente
       ${where.length ? "WHERE " + where.join(" AND ") : ""}
       ORDER BY r.data_hora_retirada DESC`, args);
     return {
@@ -577,8 +993,9 @@ const rotas = [
     const id = paraIntPositivo(params[0]);
     if (!id) throw falha(400, "Número de reserva inválido.");
     const [[reserva]] = await db.query(`
-      SELECT r.*, c.nome AS cliente, c.telefone
-      FROM reserva r JOIN cliente c ON c.id_cliente = r.id_cliente
+      SELECT r.*, vc.nome AS cliente, vc.tipo_cliente, vc.documento, vc.cpf, vc.cnpj,
+             vc.razao_social, vc.nome_responsavel, vc.telefone, vc.instagram
+      FROM reserva r JOIN vw_cliente_completo vc ON vc.id_cliente = r.id_cliente
       WHERE r.id_reserva = ?`, [id]);
     if (!reserva) throw falha(404, "Reserva não encontrada.");
     const [itens] = await db.query(`
@@ -655,10 +1072,6 @@ const rotas = [
 
     const conn = await db.getConnection();
     try {
-      // READ COMMITTED: depois do FOR UPDATE nas peças, o cálculo do saldo enxerga as
-      // reservas que outra transação acabou de confirmar. No REPEATABLE READ (padrão do
-      // InnoDB) a leitura usaria a "foto" tirada no primeiro SELECT e duas reservas
-      // simultâneas poderiam levar a mesma última unidade (RN01).
       await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await conn.beginTransaction();
 
@@ -672,22 +1085,33 @@ const rotas = [
         throw falha(400, "A retirada não pode ser marcada para um dia que já passou.");
       }
 
-      // RN02: desmembra os kits nas peças, guardando o kit de origem
+      // RN02: desmembra os kits nas peças sem duplicar o mesmo kit
       const itens = [];
+      const kitsVistos = new Set();
       for (const rawKit of kits) {
         const id_kit = paraIntPositivo(rawKit);
         if (!id_kit) throw falha(400, "Kit inválido na reserva.");
+        if (kitsVistos.has(id_kit)) {
+          throw falha(400, "Não repita o mesmo kit na reserva; use peças avulsas para unidades extras.");
+        }
+        kitsVistos.add(id_kit);
         const [[kExiste]] = await conn.query("SELECT id_kit FROM kit WHERE id_kit = ?", [id_kit]);
         if (!kExiste) throw falha(404, `Kit nº ${id_kit} não encontrado.`);
         const [comp] = await conn.query("SELECT id_peca, quantidade FROM item_kit WHERE id_kit = ?", [id_kit]);
         comp.forEach(c => itens.push({ id_peca: Number(c.id_peca), id_kit, quantidade: Number(c.quantidade) }));
       }
+
+      // Consolida peças avulsas caso a mesma peça venha repetida no array
+      const avulsasMap = new Map();
       for (const p of pecas) {
         const q = Number(p?.quantidade || 0);
         if (q === 0) continue;
         const id_peca = paraIntPositivo(p?.id_peca);
         const quantidade = paraIntPositivo(q);
         if (!id_peca || !quantidade) throw falha(400, "Peça avulsa com identificador ou quantidade inválida.");
+        avulsasMap.set(id_peca, (avulsasMap.get(id_peca) || 0) + quantidade);
+      }
+      for (const [id_peca, quantidade] of avulsasMap.entries()) {
         itens.push({ id_peca, id_kit: null, quantidade });
       }
       if (!itens.length) throw falha(400, "Escolha ao menos um kit ou uma peça.");
@@ -708,7 +1132,7 @@ const rotas = [
       itens.forEach(i => { precisa[i.id_peca] = (precisa[i.id_peca] || 0) + i.quantidade; });
       const faltam = Object.entries(precisa)
         .filter(([id, q]) => livres[id].livre < q)
-        .map(([id, q]) => `${livres[id].descricao} (precisa ${q}, livre ${livres[id].livre})`);
+        .map(([id, q]) => `${livres[id].descricao} (precisa ${q}, livre ${Math.max(0, livres[id].livre)})`);
       if (faltam.length) throw falha(409, "Itens indisponíveis no período: " + faltam.join("; "));
 
       const [r] = await conn.query(
@@ -804,6 +1228,7 @@ const rotas = [
 
     const conn = await db.getConnection();
     try {
+      await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await conn.beginTransaction();
       const [[r]] = await conn.query("SELECT status FROM reserva WHERE id_reserva = ? FOR UPDATE", [id]);
       if (!r) throw falha(404, "Reserva não encontrada.");
@@ -816,25 +1241,27 @@ const rotas = [
       );
       const saiu = Object.fromEntries(itens.map(i => [Number(i.id_peca), Number(i.qtd)]));
       const acumulado = {};
+      const pecasAfetadas = new Set();
 
       for (const o of ocorrencias) {
         const id_peca = paraIntPositivo(o?.id_peca);
         const quantidade = paraIntPositivo(o?.quantidade);
-        const tipo = String(o?.tipo || "");
-        const valor = Number(o?.valor);
+        const tipo = String(o?.tipo || "").trim();
+        const valor = paraValorMonetario(o?.valor);
         if (!id_peca || !quantidade) {
           throw falha(400, "Cada ocorrência precisa de peça válida e quantidade maior que zero.");
         }
         if (!TIPOS_OCORRENCIA.has(tipo)) {
           throw falha(400, "Tipo de ocorrência inválido. Use QUEBRADA ou FALTANDO.");
         }
-        if (o?.valor === "" || o?.valor === null || o?.valor === undefined || !Number.isFinite(valor) || valor < 0) {
-          throw falha(400, "Informe um valor válido (R$ 0 ou mais) passado ao cliente.");
+        if (valor === null) {
+          throw falha(400, "Informe um valor válido em reais (até 2 casas decimais, entre R$ 0,00 e R$ 99.999.999,99).");
         }
         acumulado[id_peca] = (acumulado[id_peca] || 0) + quantidade;
         if (!saiu[id_peca] || acumulado[id_peca] > saiu[id_peca]) {
           throw falha(400, "Ocorrência com peça ou quantidade maior do que saiu na lista de reserva.");
         }
+        pecasAfetadas.add(id_peca);
         await conn.query(
           `INSERT INTO ocorrencia (id_reserva, id_peca, quantidade, tipo, valor_informado, data_registro)
            VALUES (?, ?, ?, ?, ?, CURDATE())`,
@@ -847,8 +1274,11 @@ const rotas = [
       if (obsLimpa) {
         await conn.query("INSERT INTO observacao (id_reserva, momento, texto) VALUES (?, 'DEVOLUCAO', ?)", [id, obsLimpa]);
       }
+      const conflitosFuturos = pecasAfetadas.size
+        ? await detectarReservasComprometidas(conn, [...pecasAfetadas])
+        : [];
       await conn.commit();
-      return { status: 200, data: { ok: true, status: novo } };
+      return { status: 200, data: { ok: true, status: novo, conflitosFuturos } };
     } catch (e) {
       await conn.rollback();
       throw e;
@@ -859,28 +1289,58 @@ const rotas = [
 
   // Ocorrências (RF13, RF14, RF15, RN06)
   ["GET", /^\/api\/ocorrencias$/, async ({ query }) => {
-    const { situacao, cliente, peca } = query;
+    const { situacao, cliente, peca, id_reserva, reserva, id_cliente, id_peca } = query;
     const where = [], args = [];
     if (situacao === "abertas") where.push("o.resolvida = FALSE");
-    if (situacao === "resolvidas") where.push("o.resolvida = TRUE");
+    else if (situacao === "resolvidas") where.push("o.resolvida = TRUE");
+    else if (situacao !== undefined && situacao !== "") {
+      throw falha(400, "Situação inválida. Use abertas, resolvidas ou vazio.");
+    }
+
+    const resParam = id_reserva ?? reserva;
+    if (resParam !== undefined && String(resParam).trim() !== "") {
+      const rid = extrairNumeroBusca(resParam) ?? paraIntPositivo(resParam);
+      if (!rid) throw falha(400, "Número de reserva inválido.");
+      where.push("o.id_reserva = ?");
+      args.push(rid);
+    }
+    if (id_cliente !== undefined && id_cliente !== "") {
+      const cid = paraIntPositivo(id_cliente);
+      if (!cid) throw falha(400, "Identificador de cliente inválido.");
+      where.push("r.id_cliente = ?");
+      args.push(cid);
+    }
+    if (id_peca !== undefined && id_peca !== "") {
+      const pid = paraIntPositivo(id_peca);
+      if (!pid) throw falha(400, "Identificador de peça inválido.");
+      where.push("o.id_peca = ?");
+      args.push(pid);
+    }
     if (cliente) { where.push("c.nome LIKE ?"); args.push(`%${cliente}%`); }
     if (peca) { where.push("p.descricao LIKE ?"); args.push(`%${peca}%`); }
+
     const [rows] = await db.query(`
-      SELECT o.*, p.descricao, c.nome AS cliente
+      SELECT o.*, p.descricao, c.nome AS cliente, r.id_cliente, r.data_festa
       FROM ocorrencia o JOIN peca p ON p.id_peca = o.id_peca
       JOIN reserva r ON r.id_reserva = o.id_reserva JOIN cliente c ON c.id_cliente = r.id_cliente
       ${where.length ? "WHERE " + where.join(" AND ") : ""}
-      ORDER BY o.resolvida, o.data_registro DESC`, args);
+      ORDER BY o.resolvida, o.data_registro DESC, o.id_ocorrencia DESC`, args);
+
+    const conflitos = await detectarReservasComprometidas(db);
+    const pecasBloqueando = new Set(conflitos.flatMap(cf => cf.pecas.map(p => p.id_peca)));
+
     return {
       status: 200,
       data: rows.map(o => ({
         ...o,
         id_ocorrencia: Number(o.id_ocorrencia),
         id_reserva: Number(o.id_reserva),
+        id_cliente: Number(o.id_cliente),
         id_peca: Number(o.id_peca),
         quantidade: Number(o.quantidade),
         valor_informado: Number(o.valor_informado),
         resolvida: Boolean(o.resolvida),
+        bloqueando_futura: !o.resolvida && pecasBloqueando.has(Number(o.id_peca)),
       })),
     };
   }],
@@ -933,45 +1393,67 @@ const server = http.createServer(async (req, res) => {
   try {
     parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   } catch {
-    enviarJson(res, 400, { erro: "URL inválida." });
+    enviarJson(res, 400, { erro: "URL inválida." }, req.method === "HEAD");
     return;
   }
 
   const pathname = parsedUrl.pathname;
+  const isHead = req.method === "HEAD";
 
   if (pathname.startsWith("/api/")) {
     const query = Object.fromEntries(parsedUrl.searchParams.entries());
+    const metodoEfetivo = isHead ? "GET" : req.method;
+    const metodosPermitidos = new Set();
+
     for (const [metodo, regex, handler] of rotas) {
-      if (req.method !== metodo) continue;
       const match = pathname.match(regex);
       if (!match) continue;
+      metodosPermitidos.add(metodo);
+      if (metodo === "GET") metodosPermitidos.add("HEAD");
+      if (metodoEfetivo !== metodo) continue;
+
       try {
         const body = metodo === "POST" || metodo === "PUT" ? await lerJson(req) : {};
         const resultado = await handler({ req, res, query, body, params: match.slice(1) });
-        enviarJson(res, resultado.status, resultado.data);
+        enviarJson(res, resultado.status, resultado.data, isHead);
       } catch (rawErr) {
         const err = traduzirErroSql(rawErr);
         if (!err.status || err.status >= 500) console.error(rawErr);
-        enviarJson(res, err.status || 500, {
-          erro: err.status ? err.message : "Erro interno no servidor: " + err.message,
-        });
+        enviarJson(
+          res,
+          err.status || 500,
+          { erro: err.status ? err.message : "Erro interno no servidor. Tente novamente." },
+          isHead
+        );
       }
       return;
     }
-    enviarJson(res, 404, { erro: "Rota da API não encontrada." });
+
+    if (metodosPermitidos.size > 0) {
+      metodosPermitidos.add("OPTIONS");
+      enviarJson(
+        res,
+        405,
+        { erro: "Método HTTP não permitido para esta rota." },
+        isHead,
+        { Allow: [...metodosPermitidos].join(", ") }
+      );
+      return;
+    }
+    enviarJson(res, 404, { erro: "Rota da API não encontrada." }, isHead);
     return;
   }
 
   if (req.method !== "GET" && req.method !== "HEAD") {
-    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8", Allow: "GET, HEAD, OPTIONS" });
     res.end("Método não permitido.");
     return;
   }
 
-  servirArquivoEstatico(pathname, res);
+  servirArquivoEstatico(pathname, res, isHead);
 });
 
-const PORTA = Number(process.env.PORT || 3000);
+const PORTA = portaValida(process.env.PORT, 3000);
 server.listen(PORTA, () => {
   console.log(`Pegue e Monte rodando em http://localhost:${PORTA} (Node.js puro)`);
 });
