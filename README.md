@@ -57,7 +57,10 @@ Abra http://localhost:3000 (ou http://localhost:3000/api/health para verificar a
 
 ### Modo demonstração (GitHub Pages / sem back-end)
 
-O front-end também roda sozinho, sem Node e sem MySQL: basta publicar `app/public/` no **GitHub Pages**, abrir `app/public/index.html` direto no navegador ou acessar `http://localhost:3000/?demo`.
+A demonstração interativa pode ser acessada diretamente pelo **GitHub Pages**:
+- **Demo online:** https://expeditomagalhaes-xp.github.io/Projetao/ (o `index.html` na raiz redireciona automaticamente para `app/public/index.html` com `MODO_DEMO` ativo).
+
+O front-end também roda localmente sem Node e sem MySQL: basta abrir `index.html` (ou `app/public/index.html`) direto no navegador ou acessar `http://localhost:3000/?demo`.
 O arquivo `demo.js` simula toda a API com os mesmos dados do `02_dml.sql` e as mesmas regras RN01–RN07, salvando as alterações no `localStorage` do navegador (com botão rápido **Restaurar exemplo** no topo e em *Cadastros*).
 
 ### Telas e UX responsiva (celular e desktop)
